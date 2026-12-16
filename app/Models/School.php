@@ -28,6 +28,7 @@ class School extends Model
         'notes',
         'features',
         'package',
+        'addons',
         'birthday_greeting',
         'birthday_message',
         'rating_settings',
@@ -39,6 +40,7 @@ class School extends Model
         return [
             'is_active' => 'boolean',
             'features' => 'array',
+            'addons' => 'array',
             'birthday_greeting' => 'boolean',
             'rating_settings' => 'array',
             'enrollment_settings' => 'array',

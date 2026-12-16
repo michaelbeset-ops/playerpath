@@ -19,7 +19,8 @@ use Inertia\Response;
  *
  * Dezelfde regel als op het schooldashboard: alleen cijfers die echt bestaan.
  *
- * De omzet is wat de pakketten van de *actieve* scholen per maand waard zijn,
+ * De omzet is wat de basis plus uitbreidingen van de *actieve* scholen per
+ * maand waard zijn,
  * exclusief btw. Dat is geen gefactureerd bedrag - PlayerPath stuurt zichzelf
  * nog geen rekeningen - maar wel een getal dat ergens op slaat: elke euro
  * erin hoort bij een school die bestaat en aan staat. Een school zonder
@@ -36,8 +37,8 @@ class DashboardController extends Controller
         $mrrCents = School::query()
             ->where('is_active', true)
             ->whereNotNull('package')
-            ->pluck('package')
-            ->sum(fn (string $pakket) => Package::tryFrom($pakket)?->priceCents() ?? 0);
+            ->get(['package', 'addons'])
+            ->sum(fn (School $school) => Package::monthlyCents($school->package, $school->addons));
 
         return Inertia::render('platform/Dashboard', [
             'stats' => [
