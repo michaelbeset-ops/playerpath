@@ -18,8 +18,18 @@ const props = defineProps<{
         contact_phone: string | null;
         notes: string | null;
         package: string | null;
+        addons: Record<string, number>;
     } | null;
-    packages: { value: string; label: string; description: string; price: string; features: string[] }[];
+    packages: { value: string; label: string; description: string; price: string; priceCents: number; features: string[] }[];
+    addons: {
+        value: string;
+        label: string;
+        description: string;
+        price: string;
+        priceCents: number;
+        perUnit: boolean;
+        feature: string | null;
+    }[];
     domain: string | null;
 }>();
 
@@ -34,6 +44,13 @@ const form = useForm({
     contact_phone: props.school?.contact_phone ?? '',
     notes: props.school?.notes ?? '',
     package: props.school?.package ?? '',
+    // Aan/uit als true/false, vestigingen als aantal.
+    addons: Object.fromEntries(
+        props.addons.map((a) => {
+            const huidig = props.school?.addons?.[a.value] ?? 0;
+            return [a.value, a.perUnit ? huidig : huidig > 0];
+        }),
+    ) as Record<string, boolean | number>,
     owner_name: '',
     owner_email: '',
 });
@@ -52,6 +69,17 @@ function slugVan(waarde: string): string {
         .replace(/^-+|-+$/g, '');
 }
 
+// Wat de school per maand kost, zoals de server het ook optelt.
+const totaal = computed(() => {
+    const basis = props.packages.find((p) => p.value === form.package);
+    if (!basis) {
+        return null;
+    }
+    const basisCents = basis.priceCents;
+    const extra = props.addons.reduce((som, a) => som + a.priceCents * Number(form.addons[a.value] ?? 0), 0);
+    return new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format((basisCents + extra) / 100);
+});
+
 const naamGewijzigd = () => {
     if (!bewerken.value && !slugAangeraakt.value) {
         form.slug = slugVan(form.name);
@@ -65,7 +93,9 @@ const opslaan = () => (bewerken.value ? form.patch('/beheer/scholen/' + props.sc
     <Head :title="bewerken ? 'School bewerken' : 'Nieuwe school'" />
 
     <PlatformLayout>
-        <Link href="/beheer/scholen" class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4">Terug naar scholen</Link>
+        <Link href="/beheer/scholen" class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4"
+            >Terug naar scholen</Link
+        >
 
         <h1 class="mt-2 text-2xl font-semibold tracking-tight">
             {{ bewerken ? school!.name + ' bewerken' : 'Nieuwe school' }}
@@ -112,7 +142,7 @@ const opslaan = () => (bewerken.value ? form.patch('/beheer/scholen/' + props.sc
             </div>
 
             <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
-                <p class="font-medium">Pakket</p>
+                <p class="font-medium">Basis en uitbreidingen</p>
                 <p class="mt-1 text-sm text-muted-foreground">
                     Zet in een keer de juiste functies aan. Je kunt er daarna per school nog van afwijken.
                 </p>
@@ -141,9 +171,47 @@ const opslaan = () => (bewerken.value ? form.patch('/beheer/scholen/' + props.sc
                     class="mt-3 text-xs text-muted-foreground underline underline-offset-4"
                     @click="form.package = ''"
                 >
-                    Geen pakket
+                    Geen basis
                 </button>
                 <InputError class="mt-2" :message="form.errors.package" />
+
+                <div v-if="form.package" class="mt-5 border-t border-border pt-4">
+                    <p class="text-sm font-medium">Uitbreidingen</p>
+                    <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                        <div
+                            v-for="uitbreiding in addons"
+                            :key="uitbreiding.value"
+                            class="flex flex-col gap-1 rounded-lg border p-3 transition"
+                            :class="Number(form.addons[uitbreiding.value]) > 0 ? 'border-primary bg-primary/5' : 'border-border'"
+                        >
+                            <label v-if="!uitbreiding.perUnit" class="flex cursor-pointer items-center gap-2">
+                                <input v-model="form.addons[uitbreiding.value]" type="checkbox" class="size-4 accent-primary" />
+                                <span class="text-sm font-medium">{{ uitbreiding.label }}</span>
+                            </label>
+                            <label v-else class="flex items-center gap-2">
+                                <input
+                                    v-model.number="form.addons[uitbreiding.value]"
+                                    type="number"
+                                    min="0"
+                                    max="50"
+                                    class="h-9 w-16 rounded-lg border border-border bg-background px-2 text-sm"
+                                />
+                                <span class="text-sm font-medium">{{ uitbreiding.label }}</span>
+                            </label>
+                            <span class="tabular text-sm font-semibold"
+                                >+{{ uitbreiding.price
+                                }}<span class="text-xs font-normal text-muted-foreground">
+                                    {{ uitbreiding.perUnit ? '/vestiging /mnd' : '/mnd' }}</span
+                                ></span
+                            >
+                            <span class="text-xs text-muted-foreground">{{ uitbreiding.description }}</span>
+                        </div>
+                    </div>
+                    <InputError class="mt-2" :message="(form.errors as Record<string, string>)['addons.vestigingen'] ?? form.errors.addons" />
+                    <p v-if="totaal" class="mt-3 text-sm text-muted-foreground">
+                        Totaal <span class="tabular font-semibold text-foreground">{{ totaal }}</span> per maand, excl. btw
+                    </p>
+                </div>
             </div>
 
             <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
@@ -209,7 +277,9 @@ const opslaan = () => (bewerken.value ? form.patch('/beheer/scholen/' + props.sc
                 <Button type="submit" :disabled="form.processing">
                     {{ bewerken ? 'Opslaan' : 'School aanmaken' }}
                 </Button>
-                <Link href="/beheer/scholen" class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4">Annuleren</Link>
+                <Link href="/beheer/scholen" class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4"
+                    >Annuleren</Link
+                >
             </div>
         </form>
     </PlatformLayout>

@@ -2602,19 +2602,36 @@ In `EnterPlatform` staat de impersonatiecontrole **vóór** de rolcontrole.
 Andersom gaat hij nooit af — tijdens het kijken ben je de schoolgebruiker en
 val je al op de rol af, met een 404 die niets uitlegt.
 
-### Pakketten
+### Basis en uitbreidingen (was: Pakketten)
 
-`App\Enums\Package` (Start / Ontwikkeling / Academie) is een set functies met
-een prijs eraan. Het kiezen van een pakket zet `schools.features` in één keer
-goed; **daarna dwingt het niets meer af**. Per school kun je losse functies aan-
-of uitzetten, en het detailscherm zegt dan "wijkt af van het pakket".
+Sinds december 2026 is er **één basis** (`App\Enums\Package::Basis`, €59 per
+maand excl. btw) en zet een school er **uitbreidingen** bij
+(`App\Enums\Addon`, opgeslagen in `schools.addons` als sleutel => aantal):
+Spelerskaarten (€15, zet `Feature::Ontwikkeling` aan), Eigen logo en kleuren
+(€15) en Extra vestiging (€25 per stuk). De drie oude pakketten Start,
+Ontwikkeling en Academie zijn door de migratie
+`2026_12_16_100000_replace_packages_with_addons` omgezet naar basis plus de
+uitbreidingen die ermee overeenkwamen. De prijzen lopen gelijk met de
+tarievenpagina op playerpath.nl (`src/data/prijzen.ts` in playerpath-site).
 
-Twee dingen die daaruit volgen en die je niet moet omdraaien:
+Kiezen zet `schools.features` in één keer goed; **daarna dwingt het niets
+meer af**. Per school kun je losse functies aan- of uitzetten, en het
+detailscherm zegt dan "wijkt af van basis en uitbreidingen". Een uitbreiding
+zonder functie (huisstijl, vestigingen) is een afspraak over de prijs, geen
+schakelaar.
 
-- **Alleen een echte pakketwissel zet de functies opnieuw.** Zou elke opslag dat
-  doen, dan draai je stilzwijgend een afwijking terug die je bewust hebt gemaakt.
+Wat daaruit volgt en wat je niet moet omdraaien:
+
+- **Alleen een echte wissel van basis of uitbreidingen zet de functies
+  opnieuw.** Zou elke opslag dat doen, dan draai je stilzwijgend een afwijking
+  terug die je bewust hebt gemaakt.
+- **Een uitbreiding bestaat alleen bovenop de basis.** Zonder basis worden ze
+  niet bewaard en kost een school niets (`Package::monthlyCents()`).
+- **`Addon::normalise()` is de enige plek** die van invoer of opslag een
+  schone lijst maakt: onbekende sleutels vallen weg, aan/uit is hooguit 1.
 - **De prijs is er om te tonen, niet om te factureren.** PlayerPath stuurt
-  zichzelf geen rekeningen; de bedragen komen uit het marktonderzoek.
+  zichzelf geen rekeningen; de omzet op het platformoverzicht is basis plus
+  uitbreidingen van de actieve scholen.
 
 ### Logboek
 

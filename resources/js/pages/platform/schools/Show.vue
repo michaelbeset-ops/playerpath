@@ -43,6 +43,13 @@ const props = defineProps<{
     };
     package: string | null;
     packages: { value: string; label: string; description: string; price: string; features: string[] }[];
+    plan: {
+        label: string;
+        price: string;
+        addons: { label: string; quantity: number; price: string }[];
+        total: string;
+        features: string[];
+    } | null;
     deletes: { users: number; players: number; reports: number; trainings: number; payments: number; enrollments: number };
     domain: string | null;
 }>();
@@ -59,9 +66,10 @@ const bekijkAls = (id: number) => {
     }
 };
 
-// Wijkt deze school af van wat zijn pakket normaal aanzet? Dat is geen fout,
-// maar je wilt het wel zien voordat je je afvraagt waarom iets ontbreekt.
-const pakket = computed(() => props.packages.find((p) => p.value === props.package) ?? null);
+// Wijkt deze school af van wat de basis plus uitbreidingen normaal aanzetten?
+// Dat is geen fout, maar je wilt het wel zien voordat je je afvraagt waarom
+// iets ontbreekt.
+const pakket = computed(() => props.plan);
 
 const afwijkend = computed(() => {
     if (pakket.value === null) {
@@ -206,10 +214,14 @@ const wissel = () => {
         </div>
 
         <p v-if="pakket" class="mt-3 text-sm text-muted-foreground">
-            Pakket <span class="font-medium text-foreground">{{ pakket.label }}</span> &middot; {{ pakket.price }} per maand
-            <span v-if="afwijkend" class="text-warning"> &middot; wijkt af van het pakket</span>
+            <span class="font-medium text-foreground">{{ pakket.label }}</span> {{ pakket.price }}
+            <template v-for="u in pakket.addons" :key="u.label">
+                &middot; {{ u.quantity > 1 ? u.quantity + '× ' : '' }}{{ u.label }} {{ u.price }}
+            </template>
+            &middot; <span class="font-medium text-foreground">{{ pakket.total }}</span> per maand, excl. btw
+            <span v-if="afwijkend" class="text-warning"> &middot; wijkt af van basis en uitbreidingen</span>
         </p>
-        <p v-else class="mt-3 text-sm text-muted-foreground">Geen pakket gekozen; de functies staan los ingesteld.</p>
+        <p v-else class="mt-3 text-sm text-muted-foreground">Geen basis gekozen; de functies staan los ingesteld.</p>
 
         <div class="mt-4 grid gap-4 lg:grid-cols-2">
             <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
@@ -322,7 +334,11 @@ const wissel = () => {
                     <Button type="submit" variant="destructive" :disabled="verwijderForm.processing || verwijderForm.confirm !== school.name">
                         Ja, verwijder alles
                     </Button>
-                    <button type="button" class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4" @click="toonVerwijderen = false">
+                    <button
+                        type="button"
+                        class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4"
+                        @click="toonVerwijderen = false"
+                    >
                         Annuleren
                     </button>
                 </div>

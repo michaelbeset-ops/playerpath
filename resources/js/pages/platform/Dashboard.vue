@@ -103,11 +103,11 @@ defineProps<{
         </div>
 
         <p class="mt-4 text-xs text-muted-foreground">
-            De omzet is wat de pakketten van de actieve scholen waard zijn, exclusief btw &mdash;
+            De omzet is wat de basis en uitbreidingen van de actieve scholen waard zijn, exclusief btw &mdash;
             <span class="tabular font-medium text-foreground">{{ stats.mrrPerYear }}</span> op jaarbasis.
             <template v-if="stats.withoutPackage">
                 <span class="text-warning">
-                    {{ stats.withoutPackage }} actieve {{ stats.withoutPackage === 1 ? 'school heeft' : 'scholen hebben' }} nog geen pakket en
+                    {{ stats.withoutPackage }} actieve {{ stats.withoutPackage === 1 ? 'school heeft' : 'scholen hebben' }} nog geen basis en
                     {{ stats.withoutPackage === 1 ? 'telt' : 'tellen' }} dus voor niets mee.
                 </span>
             </template>

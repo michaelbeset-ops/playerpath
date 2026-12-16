@@ -3,34 +3,37 @@
 namespace App\Enums;
 
 /**
- * De pakketten waarin PlayerPath verkocht wordt.
+ * De basis waarop PlayerPath verkocht wordt.
  *
- * Een pakket is niets meer dan een set functies met een prijs eraan. Het zet
- * de schakelaars uit App\Enums\Feature in één keer goed, zodat een nieuwe
- * school één keuze is in plaats van zes vinkjes.
+ * Er is één basis, en alles wat een school extra wil zet ze erbij als
+ * uitbreiding (App\Enums\Addon). Dat vervangt de drie pakketten Start,
+ * Ontwikkeling en Academie (december 2026): een school die alleen de
+ * spelerskaart erbij wil, hoefde toen naar een pakket met dingen die ze niet
+ * gebruikte. De migratie `2026_12_16_100000_replace_packages_with_addons`
+ * zette de oude pakketten om.
  *
- * **Een pakket dwingt niets af.** Na het kiezen kun je per school nog steeds
- * losse functies aan- of uitzetten; dan wijkt die school af van zijn pakket en
- * zegt het scherm dat ook. Dat is met opzet: een school die om één extra
- * functie vraagt hoef je niet meteen naar een duurder pakket te duwen, en een
- * afspraak die je maakt hoort niet stilzwijgend teruggedraaid te worden.
+ * Een basis is niets meer dan een set functies met een prijs eraan. Het zet
+ * de schakelaars uit App\Enums\Feature in één keer goed, samen met de
+ * uitbreidingen die een functie aanzetten.
  *
- * De prijzen komen uit het marktonderzoek van 6-9-2026 en staan hier alleen om
- * ze in het beheerscherm te tonen. Er wordt niets mee gefactureerd; PlayerPath
- * stuurt zichzelf nog geen rekeningen.
+ * **De basis dwingt niets af.** Na het kiezen kun je per school nog steeds
+ * losse functies aan- of uitzetten; dan wijkt die school af en zegt het
+ * scherm dat ook. Dat is met opzet: een afspraak die je maakt hoort niet
+ * stilzwijgend teruggedraaid te worden.
+ *
+ * De prijzen staan hier alleen om ze in het beheerscherm te tonen en de
+ * maandomzet op het platformoverzicht op te tellen. Er wordt niets mee
+ * gefactureerd; PlayerPath stuurt zichzelf nog geen rekeningen. Ze moeten
+ * gelijk lopen met de tarievenpagina op playerpath.nl (src/data/prijzen.ts).
  */
 enum Package: string
 {
-    case Start = 'start';
-    case Ontwikkeling = 'ontwikkeling';
-    case Academie = 'academie';
+    case Basis = 'basis';
 
     public function label(): string
     {
         return match ($this) {
-            self::Start => 'Start',
-            self::Ontwikkeling => 'Ontwikkeling',
-            self::Academie => 'Academie',
+            self::Basis => 'Basis',
         };
     }
 
@@ -45,57 +48,81 @@ enum Package: string
     public function priceCents(): int
     {
         return match ($this) {
-            self::Start => 7900,
-            self::Ontwikkeling => 12900,
-            self::Academie => 22900,
+            self::Basis => 5900,
         };
     }
 
     public function description(): string
     {
         return match ($this) {
-            self::Start => 'De administratie: inschrijven, betalen, plannen en aanwezigheid.',
-            self::Ontwikkeling => 'Alles uit Start, plus rapporten, spelerskaart en doelen.',
-            self::Academie => 'Alles, inclusief eigen huisstijl en overzichten voor de boekhouder.',
+            self::Basis => 'Inschrijven, betalen, rooster, aanwezigheid, mededelingen en exports. Wat je extra wilt, zet je erbij.',
         };
     }
 
     /**
-     * Welke functies horen bij dit pakket.
+     * Welke functies bij de basis horen, zonder uitbreidingen.
+     *
+     * De ontwikkelingslaag (rapporten, spelerskaart, doelen) zit er niet in:
+     * dat is de uitbreiding Spelerskaarten.
      *
      * @return list<Feature>
      */
     public function features(): array
     {
         return match ($this) {
-            self::Start => [
-                Feature::Betalingen,
-                Feature::Inschrijvingen,
-                Feature::Mededelingen,
-            ],
-            self::Ontwikkeling => [
-                Feature::Betalingen,
-                Feature::Inschrijvingen,
-                Feature::Mededelingen,
-                Feature::Ontwikkeling,
-                Feature::Kalender,
-            ],
-            self::Academie => Feature::cases(),
+            self::Basis => array_values(array_filter(
+                Feature::cases(),
+                fn (Feature $f) => Addon::forFeature($f) === null,
+            )),
         };
     }
 
     /**
-     * De schakelaars zoals dit pakket ze zet.
+     * De schakelaars zoals deze basis plus deze uitbreidingen ze zet.
      *
+     * @param  array<string, int>  $addons  sleutel van de uitbreiding => aantal
      * @return array<string, bool>
      */
-    public function featureMap(): array
+    public function featureMap(array $addons = []): array
     {
         $aan = array_map(fn (Feature $f) => $f->value, $this->features());
+
+        foreach (Addon::normalise($addons) as $sleutel => $aantal) {
+            $feature = Addon::from($sleutel)->feature();
+
+            if ($feature !== null) {
+                $aan[] = $feature->value;
+            }
+        }
 
         return collect(Feature::cases())
             ->mapWithKeys(fn (Feature $f) => [$f->value => in_array($f->value, $aan, strict: true)])
             ->all();
+    }
+
+    /**
+     * Wat een school per maand kost: de basis plus haar uitbreidingen.
+     *
+     * Een onbekende of lege basis telt voor niets mee, ook als er
+     * uitbreidingen bij staan: een uitbreiding zonder basis bestaat niet.
+     *
+     * @param  array<string, int>|null  $addons
+     */
+    public static function monthlyCents(?string $package, ?array $addons): int
+    {
+        $basis = $package !== null ? self::tryFrom($package) : null;
+
+        if ($basis === null) {
+            return 0;
+        }
+
+        $totaal = $basis->priceCents();
+
+        foreach (Addon::normalise($addons ?? []) as $sleutel => $aantal) {
+            $totaal += Addon::from($sleutel)->priceCents() * $aantal;
+        }
+
+        return $totaal;
     }
 
     /** @return list<string> */

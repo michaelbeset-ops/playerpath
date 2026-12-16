@@ -46,26 +46,59 @@ class PlatformLifecycleTest extends TestCase
     // Pakketten
     // ---------------------------------------------------------------
 
-    public function test_een_pakket_zet_de_functies_in_een_keer_goed(): void
+    public function test_de_basis_zet_de_functies_in_een_keer_goed(): void
     {
         $this->actingAs($this->beheerder)
             ->post('/beheer/scholen', [
                 'name' => 'Keepersschool Rob',
                 'slug' => 'rob',
-                'package' => Package::Start->value,
+                'package' => Package::Basis->value,
             ])
             ->assertSessionHasNoErrors();
 
         $school = School::firstWhere('slug', 'rob');
 
-        $this->assertSame(Package::Start->value, $school->package);
+        $this->assertSame(Package::Basis->value, $school->package);
+        $this->assertNull($school->addons);
 
-        // Start is de administratie, zonder de ontwikkelingslaag.
+        // De basis is de administratie, zonder de ontwikkelingslaag.
         $this->assertTrue(Features::enabledFor($school, Feature::Betalingen));
+        $this->assertTrue(Features::enabledFor($school, Feature::Exports));
         $this->assertFalse(Features::enabledFor($school, Feature::Ontwikkeling));
     }
 
-    public function test_zonder_pakket_staat_alles_gewoon_aan(): void
+    public function test_de_uitbreiding_spelerskaarten_zet_de_ontwikkelingslaag_aan(): void
+    {
+        $this->actingAs($this->beheerder)
+            ->post('/beheer/scholen', [
+                'name' => 'Keepersschool Rob',
+                'slug' => 'rob',
+                'package' => Package::Basis->value,
+                'addons' => ['spelerskaarten' => true, 'huisstijl' => false, 'vestigingen' => 2],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $school = School::firstWhere('slug', 'rob');
+
+        // Alleen wat aan staat wordt bewaard.
+        $this->assertSame(['spelerskaarten' => 1, 'vestigingen' => 2], $school->addons);
+        $this->assertTrue(Features::enabledFor($school, Feature::Ontwikkeling));
+    }
+
+    public function test_zonder_basis_worden_uitbreidingen_niet_bewaard(): void
+    {
+        $this->actingAs($this->beheerder)
+            ->post('/beheer/scholen', [
+                'name' => 'Los',
+                'slug' => 'los',
+                'addons' => ['spelerskaarten' => true],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull(School::firstWhere('slug', 'los')->addons);
+    }
+
+    public function test_zonder_basis_staat_alles_gewoon_aan(): void
     {
         $this->actingAs($this->beheerder)
             ->post('/beheer/scholen', ['name' => 'Los', 'slug' => 'los'])
@@ -80,16 +113,18 @@ class PlatformLifecycleTest extends TestCase
         }
     }
 
-    public function test_opslaan_zonder_pakketwissel_draait_een_bewuste_afwijking_niet_terug(): void
+    public function test_opslaan_zonder_wissel_draait_een_bewuste_afwijking_niet_terug(): void
     {
-        $school = School::factory()->create(['slug' => 'rob', 'package' => Package::Academie->value]);
-        $school->update(['features' => [Feature::Betalingen->value => false] + Package::Academie->featureMap()]);
+        $uitbreidingen = ['spelerskaarten' => 1];
+        $school = School::factory()->create(['slug' => 'rob', 'package' => Package::Basis->value, 'addons' => $uitbreidingen]);
+        $school->update(['features' => [Feature::Betalingen->value => false] + Package::Basis->featureMap($uitbreidingen)]);
 
         $this->actingAs($this->beheerder)
             ->patch("/beheer/scholen/{$school->id}", [
                 'name' => 'Andere naam',
                 'slug' => 'rob',
-                'package' => Package::Academie->value,
+                'package' => Package::Basis->value,
+                'addons' => ['spelerskaarten' => true],
             ])
             ->assertSessionHasNoErrors();
 
@@ -98,43 +133,59 @@ class PlatformLifecycleTest extends TestCase
         $this->assertFalse(Features::enabledFor($school->fresh(), Feature::Betalingen));
     }
 
-    public function test_een_echte_pakketwissel_zet_de_functies_wel_opnieuw(): void
+    public function test_een_uitbreiding_uitzetten_zet_de_functies_wel_opnieuw(): void
     {
-        $school = School::factory()->create(['slug' => 'rob', 'package' => Package::Academie->value]);
-        $school->update(['features' => Package::Academie->featureMap()]);
+        $uitbreidingen = ['spelerskaarten' => 1];
+        $school = School::factory()->create(['slug' => 'rob', 'package' => Package::Basis->value, 'addons' => $uitbreidingen]);
+        $school->update(['features' => Package::Basis->featureMap($uitbreidingen)]);
 
         $this->actingAs($this->beheerder)
             ->patch("/beheer/scholen/{$school->id}", [
                 'name' => $school->name,
                 'slug' => 'rob',
-                'package' => Package::Start->value,
+                'package' => Package::Basis->value,
+                'addons' => ['spelerskaarten' => false],
             ])
             ->assertSessionHasNoErrors();
 
+        $this->assertNull($school->fresh()->addons);
         $this->assertFalse(Features::enabledFor($school->fresh(), Feature::Ontwikkeling));
     }
 
-    public function test_een_onbekend_pakket_wordt_geweigerd(): void
+    public function test_een_onbekende_basis_of_uitbreiding_wordt_geweigerd(): void
     {
         $this->actingAs($this->beheerder)
             ->post('/beheer/scholen', ['name' => 'Rob', 'slug' => 'rob', 'package' => 'goud'])
             ->assertSessionHasErrors('package');
+
+        $this->actingAs($this->beheerder)
+            ->post('/beheer/scholen', ['name' => 'Rob', 'slug' => 'rob', 'package' => 'basis', 'addons' => ['vip' => true]])
+            ->assertSessionHasErrors('addons');
+
+        $this->actingAs($this->beheerder)
+            ->post('/beheer/scholen', ['name' => 'Rob', 'slug' => 'rob', 'package' => 'basis', 'addons' => ['vestigingen' => -1]])
+            ->assertSessionHasErrors('addons.vestigingen');
     }
 
     // ---------------------------------------------------------------
     // Omzet op het platformoverzicht
     // ---------------------------------------------------------------
 
-    public function test_de_omzet_telt_de_pakketten_van_actieve_scholen_op(): void
+    public function test_de_omzet_telt_basis_en_uitbreidingen_van_actieve_scholen_op(): void
     {
-        School::factory()->create(['slug' => 'a', 'package' => Package::Start->value]);
-        School::factory()->create(['slug' => 'b', 'package' => Package::Academie->value]);
+        School::factory()->create(['slug' => 'a', 'package' => Package::Basis->value]);
+        School::factory()->create([
+            'slug' => 'b',
+            'package' => Package::Basis->value,
+            'addons' => ['spelerskaarten' => 1, 'huisstijl' => 1, 'vestigingen' => 2],
+        ]);
 
-        // Telt niet mee: uit, en zonder pakket.
-        School::factory()->create(['slug' => 'c', 'package' => Package::Academie->value, 'is_active' => false]);
+        // Telt niet mee: uit, en zonder basis.
+        School::factory()->create(['slug' => 'c', 'package' => Package::Basis->value, 'is_active' => false]);
         School::factory()->create(['slug' => 'd', 'package' => null]);
 
-        $verwacht = Package::Start->priceCents() + Package::Academie->priceCents();
+        // 59 + (59 + 15 + 15 + 2 x 25) = 198 euro.
+        $verwacht = 19800;
 
         $this->actingAs($this->beheerder)
             ->get('/beheer')
@@ -145,7 +196,7 @@ class PlatformLifecycleTest extends TestCase
                 ->where('stats.withoutPackage', 1));
     }
 
-    public function test_zonder_pakketten_staat_de_omzet_op_nul(): void
+    public function test_zonder_basis_staat_de_omzet_op_nul(): void
     {
         School::factory()->create(['slug' => 'a', 'package' => null]);
 
@@ -153,6 +204,17 @@ class PlatformLifecycleTest extends TestCase
             ->get('/beheer')
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('stats.mrrCents', 0));
+    }
+
+    public function test_de_prijs_van_een_uitbreiding_volgt_het_aantal(): void
+    {
+        $this->assertSame(5900, Package::monthlyCents('basis', null));
+        $this->assertSame(5900 + 1500, Package::monthlyCents('basis', ['spelerskaarten' => 1]));
+        $this->assertSame(5900 + 3 * 2500, Package::monthlyCents('basis', ['vestigingen' => 3]));
+        // Aan/uit telt nooit vaker dan één keer, en zonder basis kost niets iets.
+        $this->assertSame(5900 + 1500, Package::monthlyCents('basis', ['huisstijl' => 4]));
+        $this->assertSame(0, Package::monthlyCents(null, ['spelerskaarten' => 1]));
+        $this->assertSame(0, Package::monthlyCents('academie', null));
     }
 
     // ---------------------------------------------------------------

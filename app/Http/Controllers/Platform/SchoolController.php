@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Platform;
 use App\Actions\Onboarding\SeedDemoData;
 use App\Actions\Onboarding\SendInvitation;
 use App\Actions\Platform\DeleteSchool;
+use App\Enums\Addon;
+use App\Enums\Feature;
 use App\Enums\Package;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -88,6 +90,7 @@ class SchoolController extends Controller
         return Inertia::render('platform/schools/Form', [
             'school' => null,
             'packages' => $this->pakketten(),
+            'addons' => $this->uitbreidingen(),
             'domain' => config('app.domain'),
         ]);
     }
@@ -97,8 +100,9 @@ class SchoolController extends Controller
         $this->authorize('platform.manageSchools');
 
         $validated = $this->valideer($request);
+        $uitbreidingen = $this->uitbreidingenUit($validated);
 
-        $school = DB::transaction(function () use ($validated) {
+        $school = DB::transaction(function () use ($validated, $uitbreidingen) {
             $school = School::create([
                 'name' => $validated['name'],
                 'slug' => $validated['slug'],
@@ -109,10 +113,11 @@ class SchoolController extends Controller
                 'contact_phone' => $validated['contact_phone'] ?? null,
                 'notes' => $validated['notes'] ?? null,
                 'package' => $validated['package'] ?? null,
-                // Het pakket zet de schakelaars in een keer goed; daarna kun je
-                // er per school nog van afwijken.
+                'addons' => $uitbreidingen ?: null,
+                // De basis en de uitbreidingen zetten de schakelaars in een
+                // keer goed; daarna kun je er per school nog van afwijken.
                 'features' => isset($validated['package'])
-                    ? Package::from($validated['package'])->featureMap()
+                    ? Package::from($validated['package'])->featureMap($uitbreidingen)
                     : null,
             ]);
 
@@ -128,6 +133,7 @@ class SchoolController extends Controller
         $this->audit->log('school.created', 'School aangemaakt', $school, [
             'slug' => $school->slug,
             'package' => $school->package,
+            'addons' => $school->addons,
         ]);
 
         // De eigenaar krijgt een uitnodiging, geen account met een reset-link:
@@ -172,6 +178,7 @@ class SchoolController extends Controller
             'features' => $this->features->describe($school),
             'package' => $school->package,
             'packages' => $this->pakketten(),
+            'plan' => $this->abonnement($school),
             // Wat er verdwijnt als je verwijdert. Voor de bevestiging tonen,
             // niet erna: dit is het moment om je te bedenken.
             'deletes' => app(DeleteSchool::class)->summarise($school),
@@ -194,8 +201,10 @@ class SchoolController extends Controller
                 'contact_phone' => $school->contact_phone,
                 'notes' => $school->notes,
                 'package' => $school->package,
+                'addons' => Addon::normalise($school->addons ?? []),
             ],
             'packages' => $this->pakketten(),
+            'addons' => $this->uitbreidingen(),
             'domain' => config('app.domain'),
         ]);
     }
@@ -205,8 +214,10 @@ class SchoolController extends Controller
         $this->authorize('platform.manageSchools');
 
         $validated = $this->valideer($request, $school);
+        $uitbreidingen = $this->uitbreidingenUit($validated);
 
-        $pakketGewijzigd = ($validated['package'] ?? null) !== $school->package;
+        $pakketGewijzigd = ($validated['package'] ?? null) !== $school->package
+            || $uitbreidingen != Addon::normalise($school->addons ?? []);
 
         $school->update([
             'name' => $validated['name'],
@@ -217,13 +228,14 @@ class SchoolController extends Controller
             'contact_phone' => $validated['contact_phone'] ?? null,
             'notes' => $validated['notes'] ?? null,
             'package' => $validated['package'] ?? null,
+            'addons' => $uitbreidingen ?: null,
         ]);
 
-        // Alleen bij een echte pakketwissel de functies opnieuw zetten. Zou dat
-        // bij elke opslag gebeuren, dan draai je stilzwijgend een afwijking
-        // terug die je bewust hebt gemaakt.
+        // Alleen als de basis of de uitbreidingen echt veranderen de functies
+        // opnieuw zetten. Zou dat bij elke opslag gebeuren, dan draai je
+        // stilzwijgend een afwijking terug die je bewust hebt gemaakt.
         if ($pakketGewijzigd && isset($validated['package'])) {
-            $school->update(['features' => Package::from($validated['package'])->featureMap()]);
+            $school->update(['features' => Package::from($validated['package'])->featureMap($uitbreidingen)]);
         }
 
         $this->audit->log('school.updated', 'Gegevens bijgewerkt', $school);
@@ -292,8 +304,75 @@ class SchoolController extends Controller
             'label' => $pakket->label(),
             'description' => $pakket->description(),
             'price' => Money::format($pakket->priceCents()),
+            'priceCents' => $pakket->priceCents(),
             'features' => array_map(fn ($f) => $f->label(), $pakket->features()),
         ], Package::cases());
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function uitbreidingen(): array
+    {
+        return array_map(fn (Addon $addon) => [
+            'value' => $addon->value,
+            'label' => $addon->label(),
+            'description' => $addon->description(),
+            'price' => Money::format($addon->priceCents()),
+            'priceCents' => $addon->priceCents(),
+            'perUnit' => $addon->perUnit(),
+            'feature' => $addon->feature()?->label(),
+        ], Addon::cases());
+    }
+
+    /**
+     * Wat deze school afneemt en kost, voor het detailscherm. Null zonder
+     * basis: dan staan de functies los ingesteld en kost ze niets.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function abonnement(School $school): ?array
+    {
+        $basis = $school->package !== null ? Package::tryFrom($school->package) : null;
+
+        if ($basis === null) {
+            return null;
+        }
+
+        $uitbreidingen = Addon::normalise($school->addons ?? []);
+
+        return [
+            'label' => $basis->label(),
+            'price' => Money::format($basis->priceCents()),
+            'addons' => collect($uitbreidingen)->map(fn (int $aantal, string $sleutel) => [
+                'label' => Addon::from($sleutel)->label(),
+                'quantity' => $aantal,
+                'price' => Money::format(Addon::from($sleutel)->priceCents() * $aantal),
+            ])->values()->all(),
+            'total' => Money::format(Package::monthlyCents($school->package, $uitbreidingen)),
+            // Wat de basis plus de uitbreidingen aanzetten, om te zien of de
+            // school daarvan afwijkt.
+            'features' => collect($basis->featureMap($uitbreidingen))
+                ->filter()
+                ->keys()
+                ->map(fn (string $sleutel) => Feature::from($sleutel)->label())
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * De uitbreidingen uit het formulier, schoongemaakt. Zonder basis zijn er
+     * geen uitbreidingen: die bestaan alleen bovenop de basis.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, int>
+     */
+    private function uitbreidingenUit(array $validated): array
+    {
+        if (empty($validated['package'])) {
+            return [];
+        }
+
+        return Addon::normalise($validated['addons'] ?? []);
     }
 
     /** @return array<string, mixed> */
@@ -313,6 +392,10 @@ class SchoolController extends Controller
             'contact_phone' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'package' => ['nullable', Rule::in(Package::values())],
+            'addons' => ['nullable', 'array:'.implode(',', Addon::values())],
+            'addons.spelerskaarten' => ['nullable', 'boolean'],
+            'addons.huisstijl' => ['nullable', 'boolean'],
+            'addons.vestigingen' => ['nullable', 'integer', 'min:0', 'max:50'],
             'owner_name' => ['nullable', 'required_with:owner_email', 'string', 'max:255'],
             'owner_email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
         ], [
@@ -326,6 +409,7 @@ class SchoolController extends Controller
             'brand_color' => 'De merkkleur',
             'contact_email' => 'Het e-mailadres',
             'owner_email' => 'Het e-mailadres van de eigenaar',
+            'addons.vestigingen' => 'Het aantal extra vestigingen',
         ]);
 
         if (! empty($validated['brand_color']) && ! BrandColor::isValid($validated['brand_color'])) {
@@ -352,6 +436,8 @@ class SchoolController extends Controller
             'contact_phone' => $school->contact_phone,
             'notes' => $school->notes,
             'package' => $school->package,
+            'addons' => Addon::normalise($school->addons ?? []),
+            'monthly' => Money::format(Package::monthlyCents($school->package, $school->addons)),
             'created_at' => $school->created_at?->format('d-m-Y'),
         ];
     }
