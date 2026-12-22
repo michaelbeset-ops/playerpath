@@ -15,6 +15,7 @@ use App\Models\Location;
 use App\Models\PaymentOption;
 use App\Models\Product;
 use App\Models\User;
+use App\Rules\TrainerOfSchool;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
@@ -323,7 +324,7 @@ class ProductController extends Controller
             // De trainers bij dit aanbod. Rule::exists gaat buiten de global
             // scope om, dus de school staat er expliciet bij. Zie CLAUDE.md.
             'trainers' => ['nullable', 'array'],
-            'trainers.*' => ['integer', Rule::exists('users', 'id')->where('school_id', $schoolId)],
+            'trainers.*' => ['integer', new TrainerOfSchool],
 
             // Het rooster: een wekelijkse reeks of losse dagen.
             'weekdays' => ['nullable', 'array'],
