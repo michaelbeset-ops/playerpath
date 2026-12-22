@@ -10,6 +10,7 @@ use App\Support\Features\Features;
 use App\Support\Progress\MonthlyDigest;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
 
@@ -75,6 +76,13 @@ class SendMonthlyDigests extends Command
                         $this->line("  {$speler->full_name} - {$inhoud['reports']} rapport(en), {$inhoud['attended']}x aanwezig");
 
                         if ($droog) {
+                            continue;
+                        }
+
+                        // Eén per speler per maand, ook als de taak opnieuw
+                        // draait (handmatig, of na een fout halverwege): dan
+                        // kregen de eerste gezinnen in de lijst hem twee keer.
+                        if (! Cache::add('digest:'.$speler->id.':'.now()->format('Y-m'), true, now()->addDays(40))) {
                             continue;
                         }
 

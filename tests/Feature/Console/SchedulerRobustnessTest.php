@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use App\Actions\Seasons\CloseSeason;
+use App\Enums\Feature;
 use App\Models\School;
 use App\Support\Rating\SchoolSeason;
 use Illuminate\Console\Scheduling\Schedule;
@@ -48,6 +49,16 @@ class SchedulerRobustnessTest extends TestCase
         $this->artisan('seasons:close')->assertFailed();
 
         $this->assertSame(['Goed'], $gedaan);
+    }
+
+    public function test_zonder_ontwikkelingslaag_wordt_geen_seizoen_afgesloten(): void
+    {
+        $school = School::factory()->create(['features' => [Feature::Ontwikkeling->value => false]]);
+        SchoolSeason::save($school, ['name' => 'Najaar', 'starts_on' => now()->subWeeks(12)->toDateString(), 'ends_on' => now()->subDay()->toDateString(), 'weeks' => 12, 'xp_from' => now()->subWeeks(12)->toDateString()]);
+
+        $this->mock(CloseSeason::class)->shouldNotReceive('handle');
+
+        $this->artisan('seasons:close')->assertSuccessful();
     }
 
     public function test_geen_taak_loopt_twee_keer_tegelijk(): void

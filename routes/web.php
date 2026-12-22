@@ -85,7 +85,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Het seizoen: begin, eind, weken; en nu afsluiten. Van de eigenaar.
     Route::get('seizoen', [SeasonController::class, 'edit'])->name('season.edit');
     Route::post('seizoen', [SeasonController::class, 'update'])->name('season.update');
-    Route::post('seizoen/afsluiten', [SeasonController::class, 'close'])->name('season.close');
+    Route::post('seizoen/afsluiten', [SeasonController::class, 'close'])->middleware('feature:ontwikkeling')->name('season.close');
     // De spelerskaart: prestatie of inzet, en de knoppen die erbij horen.
     Route::get('instellingen/spelerskaart', [CardSettingsController::class, 'edit'])->name('card-settings.edit');
     Route::patch('instellingen/spelerskaart', [CardSettingsController::class, 'update'])->name('card-settings.update');

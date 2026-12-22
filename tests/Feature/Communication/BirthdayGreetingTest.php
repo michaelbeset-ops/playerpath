@@ -9,6 +9,7 @@ use App\Models\School;
 use App\Models\User;
 use App\Notifications\Verjaardag;
 use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -76,6 +77,25 @@ class BirthdayGreetingTest extends TestCase
             // Twaalf, niet elf: hij wórdt vandaag twaalf.
             return $melding->leeftijd === 12;
         });
+    }
+
+    public function test_geboren_op_29_februari_wordt_in_een_gewoon_jaar_op_de_28e_gefeliciteerd(): void
+    {
+        $speler = $this->jarigeSpeler('2016-02-29');
+        $ouder = $this->ouderVan($speler);
+
+        $this->travelTo(CarbonImmutable::parse('2027-02-28 08:00'));
+        $this->artisan('players:birthday')->assertSuccessful();
+        Notification::assertSentTo($ouder, Verjaardag::class, fn (Verjaardag $m) => $m->leeftijd === 11);
+
+        // En in een schrikkeljaar gewoon op de 29e, niet ook op de 28e.
+        Notification::fake();
+        $this->travelTo(CarbonImmutable::parse('2028-02-28 08:00'));
+        $this->artisan('players:birthday');
+        Notification::assertNothingSent();
+        $this->travelTo(CarbonImmutable::parse('2028-02-29 08:00'));
+        $this->artisan('players:birthday');
+        Notification::assertSentTo($ouder, Verjaardag::class);
     }
 
     public function test_een_speler_met_eigen_inlog_krijgt_hem_zelf(): void

@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Actions\Seasons\CloseSeason;
+use App\Enums\Feature;
 use App\Models\School;
+use App\Support\Features\Features;
 use App\Support\Rating\SchoolSeason;
 use Illuminate\Console\Command;
 use Throwable;
@@ -31,7 +33,10 @@ class CloseSeasons extends Command
             // Eén school die misgaat (een fout in haar gegevens, een
             // provider die niet antwoordt) mag de rest niet tegenhouden.
             try {
-                if (! SchoolSeason::for($school)->hasEnded()) {
+                // Een seizoen afsluiten bewaart kaarten en zet punten opnieuw:
+                // dat hoort bij de ontwikkelingslaag. Zonder die laag stuurde
+                // de school toch 'het seizoen is afgesloten' naar alle ouders.
+                if (! Features::enabledFor($school, Feature::Ontwikkeling) || ! SchoolSeason::for($school)->hasEnded()) {
                     continue;
                 }
 

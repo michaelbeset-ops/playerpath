@@ -62,8 +62,12 @@ class SendBirthdayGreetings extends Command
                     $jarig = Player::query()
                         ->where('is_active', true)
                         ->whereNotNull('date_of_birth')
-                        ->whereMonth('date_of_birth', $vandaag->month)
-                        ->whereDay('date_of_birth', $vandaag->day)
+                        ->where(fn ($q) => $q
+                            ->where(fn ($q) => $q->whereMonth('date_of_birth', $vandaag->month)->whereDay('date_of_birth', $vandaag->day))
+                            // Geboren op 29 februari: in een gewoon jaar op
+                            // de 28e, anders kwam er drie jaar lang niets.
+                            ->when(! $vandaag->isLeapYear() && $vandaag->format('m-d') === '02-28', fn ($q) => $q
+                                ->orWhere(fn ($q) => $q->whereMonth('date_of_birth', 2)->whereDay('date_of_birth', 29))))
                         // Vandaag al gefeliciteerd? Dan niet nog een keer.
                         ->where(fn ($q) => $q->whereNull('greeted_on')->orWhereDate('greeted_on', '<', $vandaag->toDateString()))
                         ->with(['guardians', 'user'])
