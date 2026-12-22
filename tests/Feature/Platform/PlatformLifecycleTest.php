@@ -184,8 +184,8 @@ class PlatformLifecycleTest extends TestCase
         School::factory()->create(['slug' => 'c', 'package' => Package::Basis->value, 'is_active' => false]);
         School::factory()->create(['slug' => 'd', 'package' => null]);
 
-        // 59 + (59 + 15 + 15 + 2 x 25) = 198 euro.
-        $verwacht = 19800;
+        // 70 + (70 + 15 + 15 + 2 x 25) = 220 euro.
+        $verwacht = 22000;
 
         $this->actingAs($this->beheerder)
             ->get('/beheer')
@@ -208,11 +208,11 @@ class PlatformLifecycleTest extends TestCase
 
     public function test_de_prijs_van_een_uitbreiding_volgt_het_aantal(): void
     {
-        $this->assertSame(5900, Package::monthlyCents('basis', null));
-        $this->assertSame(5900 + 1500, Package::monthlyCents('basis', ['spelerskaarten' => 1]));
-        $this->assertSame(5900 + 3 * 2500, Package::monthlyCents('basis', ['vestigingen' => 3]));
+        $this->assertSame(7000, Package::monthlyCents('basis', null));
+        $this->assertSame(7000 + 1500, Package::monthlyCents('basis', ['spelerskaarten' => 1]));
+        $this->assertSame(7000 + 3 * 2500, Package::monthlyCents('basis', ['vestigingen' => 3]));
         // Aan/uit telt nooit vaker dan één keer, en zonder basis kost niets iets.
-        $this->assertSame(5900 + 1500, Package::monthlyCents('basis', ['huisstijl' => 4]));
+        $this->assertSame(7000 + 1500, Package::monthlyCents('basis', ['huisstijl' => 4]));
         $this->assertSame(0, Package::monthlyCents(null, ['spelerskaarten' => 1]));
         $this->assertSame(0, Package::monthlyCents('academie', null));
     }
