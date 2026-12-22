@@ -109,12 +109,16 @@ Hier staan alleen de keuzes die je niet mag omdraaien:
   onleesbaar, en het staat vol met gegevens van kinderen.
 - **`APP_DOMAIN` moet gezet zijn**, anders leidt `Branding::fromHost()` geen
   enkel subdomein af en ziet elke school het merk van PlayerPath.
-- **`SESSION_DOMAIN` bepaalt of één keer inloggen genoeg is.** Laat je hem
-  leeg, dan hoort de sessie bij precies één host, en moet een ouder die vanuit
-  een mail op `playerpath.nl` binnenkomt opnieuw inloggen zodra hij op het
-  subdomein van zijn school komt. Zet hem daarom op `.playerpath.nl`. Dat is
-  veilig: het subdomein bepaalt alleen de huisstijl, welke gegevens iemand
-  ziet hangt uitsluitend van zijn account af (CLAUDE.md 3.1).
+- **`SESSION_DOMAIN` bepaalt of één keer inloggen genoeg is.** Leeg: de
+  sessie hoort bij precies één host (`app.playerpath.nl`), en een ouder die op
+  het subdomein van zijn school komt logt daar opnieuw in. Op `.playerpath.nl`:
+  één keer inloggen geldt overal, maar de inlogcookie gaat dan ook mee naar
+  elk ander adres onder `playerpath.nl`, ook de website op GitHub Pages en elk
+  subdomein dat ooit ergens anders heen wijst. Wie zo'n adres in handen krijgt
+  (een vergeten DNS-record is genoeg) kan cookies voor de app zetten.
+  **Laat hem leeg zolang scholen geen eigen subdomein gebruiken.** Zet hem pas
+  op `.playerpath.nl` als dat wel zo is, en controleer dan dat elk subdomein
+  in de DNS naar deze server of naar niets wijst.
 
 **Mail bij Brevo:** zet SPF, DKIM en DMARC voor `playerpath.nl` klaar vóór de
 eerste school. Zonder die records belandt een wachtwoord-vergeten-mail in de
@@ -230,6 +234,31 @@ APP_URL=https://app.playerpath.nl
 - Telefoon én herstelcodes kwijt? `php artisan playerpath:2fa-uit adres@voorbeeld.nl`,
   nadat je hebt gecontroleerd met wie je praat.
 
+- **Redis met een wachtwoord.** Forge zet Redis alleen op 127.0.0.1, en
+  zolang dat zo blijft is het dicht. Zet toch `requirepass` in
+  `/etc/redis/redis.conf` en hetzelfde wachtwoord in `REDIS_PASSWORD`: in Redis
+  staan de sessies en de wachtrij, en één verkeerd geopende poort is genoeg.
+- **Geüploade bestanden zonder uitvoerrecht in de browser.** Foto's en logo's
+  komen rechtstreeks uit `/storage`, buiten Laravel om, dus zonder de headers
+  van de app. Zet in Forge (Site → Edit Files → Nginx Configuration) in het
+  `server`-blok:
+
+  ```nginx
+  location ^~ /storage/ {
+      add_header X-Content-Type-Options "nosniff" always;
+      add_header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" always;
+      add_header Cache-Control "public, max-age=2592000" always;
+      try_files $uri =404;
+  }
+  ```
+
+  De app slaat alleen opnieuw opgemaakte afbeeldingen op, maar mocht er ooit
+  iets anders tussen komen, dan voert de browser het niet uit.
+- **De sleutel (`APP_KEY`) versleutelt ook de medische bijzonderheden** uit
+  het inschrijfformulier. Kwijt is die gegevens kwijt. Vervang je hem ooit, zet
+  de oude dan in `APP_PREVIOUS_KEYS`, anders is alles wat er al stond
+  onleesbaar.
+
 Backups staan hieronder; versleutel ze als Forge of de opslag dat aanbiedt.
 
 ## 6b. Backups
@@ -247,8 +276,10 @@ waarvan je niet weet of hij werkt, is een aanname.
 2. Eerst de **testsleutel** (`test_...`) en de hele keten doorlopen:
    eerste betaling, mandaat, incasso, stornering.
 3. Pas daarna de livesleutel.
-4. De webhook-URL is `https://playerpath.nl/webhooks/mollie`. Die moet publiek
-   bereikbaar zijn; hij heeft bewust geen inlog en geen CSRF-token nodig.
+4. De webhook-URL is `https://app.playerpath.nl/webhooks/mollie` (de app
+   geeft hem zelf mee bij elke betaling, op basis van `APP_URL`; in Mollie hoef
+   je hem niet in te stellen). Hij moet publiek bereikbaar zijn; hij heeft
+   bewust geen inlog en geen CSRF-token nodig.
 
 De hele betaalketen is getest tegen een nagebouwde provider, niet tegen Mollie
 zelf. Doe stap 2 dus echt.
