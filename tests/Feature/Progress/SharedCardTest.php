@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Progress;
 
+use App\Enums\Feature;
 use App\Enums\PlayerPosition;
 use App\Enums\ReportCategory;
 use App\Enums\Role;
@@ -77,6 +78,29 @@ class SharedCardTest extends TestCase
 
         // De oude link is meteen dood.
         $this->assertNull($this->speler->refresh()->share_token);
+        $this->get("/kaart/{$token}")->assertNotFound();
+    }
+
+    /** Een gedeelde kaart bleef zichtbaar als de school uit stond of de kaart niet meer had. */
+    public function test_de_gedeelde_kaart_verdwijnt_met_de_school_of_de_uitbreiding(): void
+    {
+        $this->actingAs($this->eigenaar)->post("/players/{$this->speler->id}/share");
+        $token = $this->speler->refresh()->share_token;
+
+        $this->speler->school->update(['features' => [Feature::Ontwikkeling->value => false]]);
+        $this->get("/kaart/{$token}")->assertNotFound();
+
+        // Intrekken kan dan nog wel; een nieuwe link maken niet.
+        $this->eigenaar->unsetRelation('school');
+        $this->actingAs($this->eigenaar)->post("/players/{$this->speler->id}/share")->assertNotFound();
+        $this->assertSame($token, $this->speler->refresh()->share_token);
+        $this->actingAs($this->eigenaar)->delete("/players/{$this->speler->id}/share")->assertRedirect();
+
+        $this->speler->school->update(['features' => null]);
+        $this->eigenaar->unsetRelation('school');
+        $this->actingAs($this->eigenaar)->post("/players/{$this->speler->id}/share");
+        $token = $this->speler->refresh()->share_token;
+        $this->speler->school->update(['is_active' => false]);
         $this->get("/kaart/{$token}")->assertNotFound();
     }
 

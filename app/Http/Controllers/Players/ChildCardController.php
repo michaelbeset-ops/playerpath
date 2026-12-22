@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Players;
 
 use App\Actions\Players\EnsurePlayerAccount;
+use App\Enums\Feature;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
+use App\Support\Features\Features;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +56,7 @@ class ChildCardController extends Controller
             fn () => Player::where('child_token', $token)->where('is_active', true)->with(['school', 'user'])->first()
         );
 
-        abort_if($player === null || ! $player->school?->is_active, HttpResponse::HTTP_NOT_FOUND);
+        abort_if($player === null || ! $player->school?->is_active || ! Features::enabledFor($player->school, Feature::Ontwikkeling), HttpResponse::HTTP_NOT_FOUND);
 
         $this->tenancy->set($player->school);
 
