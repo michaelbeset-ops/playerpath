@@ -21,6 +21,7 @@ use App\Support\Payments\PaymentGateway;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -92,9 +93,14 @@ class ProductController extends Controller
 
         [$velden, $extra] = $this->valideer($request);
 
-        $product = Product::create($velden);
+        // In één keer, of niet: anders bleef bij een fout halverwege een
+        // aanbod achter zonder betaalvormen, groep of rooster.
+        $product = DB::transaction(function () use ($velden, $extra) {
+            $product = Product::create($velden);
+            $this->naOpslaan($product, $extra);
 
-        $this->naOpslaan($product, $extra);
+            return $product;
+        });
 
         return redirect()->route('products.index')->with('status', 'Het aanbod is aangemaakt.');
     }
@@ -112,9 +118,10 @@ class ProductController extends Controller
 
         [$velden, $extra] = $this->valideer($request, $product);
 
-        $product->update($velden);
-
-        $this->naOpslaan($product, $extra);
+        DB::transaction(function () use ($product, $velden, $extra) {
+            $product->update($velden);
+            $this->naOpslaan($product, $extra);
+        });
 
         return redirect()->route('products.index')->with(
             'status',

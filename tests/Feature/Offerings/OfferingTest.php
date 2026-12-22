@@ -166,6 +166,31 @@ class OfferingTest extends TestCase
         $this->assertSame(13, Training::where('group_id', $groep->id)->count());
     }
 
+    /**
+     * Groepsnamen zijn uniek per school. Een blok met dezelfde naam als een
+     * bestaande groep gaf een databasefout, en het aanbod bleef half staan.
+     */
+    public function test_een_blok_met_de_naam_van_een_bestaande_groep_krijgt_een_eigen_groep(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-09-21'));
+        $bestaand = Group::factory()->for($this->school)->create(['name' => 'Keepersblok najaar']);
+
+        $this->actingAs($this->eigenaar)
+            ->post('/aanbod', $this->blokGegevens())
+            ->assertRedirect('/aanbod');
+
+        $blok = Product::firstWhere('name', 'Keepersblok najaar');
+        $groep = Group::firstWhere('product_id', $blok->id);
+
+        $this->assertNotSame($bestaand->id, $groep->id);
+        $this->assertSame('Keepersblok najaar (aanbod)', $groep->name);
+        $this->assertSame(6, Training::where('group_id', $groep->id)->count());
+
+        // Opnieuw opslaan hernoemt hem niet heen en weer.
+        $this->actingAs($this->eigenaar)->put("/aanbod/{$blok->id}", $this->blokGegevens())->assertRedirect('/aanbod');
+        $this->assertSame('Keepersblok najaar (aanbod)', $groep->fresh()->name);
+    }
+
     public function test_een_kamp_krijgt_de_dagen_die_je_invult(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-09-21'));
