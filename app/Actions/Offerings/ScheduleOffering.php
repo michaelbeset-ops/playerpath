@@ -92,9 +92,13 @@ class ScheduleOffering
         $trainers = $product->trainers->pluck('id')->all();
         $nieuw = 0;
 
-        DB::transaction(function () use ($momenten, $groep, $product, $startsAt, $endsAt, $bestaand, $trainers, &$nieuw) {
+        // Dagen die de school bewust heeft weggehaald of verplaatst (zie
+        // Training::booted). Die komen niet terug.
+        $overslaan = array_flip($product->schedule['skip'] ?? []);
+
+        DB::transaction(function () use ($momenten, $groep, $product, $startsAt, $endsAt, $bestaand, $trainers, $overslaan, &$nieuw) {
             foreach ($momenten as $dag) {
-                if ($dag->isPast() || $bestaand->has($dag->format('Y-m-d'))) {
+                if ($dag->isPast() || $bestaand->has($dag->format('Y-m-d')) || isset($overslaan[$dag->format('Y-m-d')])) {
                     continue;
                 }
 

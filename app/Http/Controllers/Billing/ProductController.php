@@ -178,6 +178,8 @@ class ProductController extends Controller
             'dates' => array_values($extra['dates']),
             'starts_at' => $extra['starts_at'],
             'ends_at' => $extra['ends_at'],
+            // Weggehaalde dagen blijven weg, ook als je het aanbod opslaat.
+            'skip' => $product->schedule['skip'] ?? [],
         ]])->save();
 
         $product->refresh()->load('trainers');

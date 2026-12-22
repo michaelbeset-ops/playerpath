@@ -2,6 +2,7 @@
 
 namespace App\Actions\Trainings;
 
+use App\Enums\Feature;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\TrainingEnrollmentStatus;
@@ -10,6 +11,7 @@ use App\Models\Player;
 use App\Models\Training;
 use App\Models\TrainingEnrollment;
 use App\Models\User;
+use App\Support\Features\Features;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -95,7 +97,9 @@ class EnrollInTraining
     {
         $training = $aanmelding->training;
 
-        if ($training->price_cents <= 0) {
+        // Geen betalingen in het pakket: de school regelt het geld zelf, en
+        // een rekening die niemand kan betalen of afvinken helpt niemand.
+        if ($training->price_cents <= 0 || ! Features::enabledFor($training->school, Feature::Betalingen)) {
             return null;
         }
 

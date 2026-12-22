@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Trainings;
 
+use App\Enums\Feature;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\Role;
@@ -334,6 +335,59 @@ class TrainingEnrollmentTest extends TestCase
             ->assertSessionHasErrors(['payment_method' => 'Voor deze training kun je je nu niet inschrijven: er is geen manier om te betalen. Neem contact op met de school.']);
 
         $this->assertSame(0, $training->enrollments()->count());
+    }
+
+    /**
+     * Een training verwijderen liet de rekening van een losse aanmelding open
+     * staan, zonder training erbij: de ouder kreeg er herinneringen voor.
+     */
+    public function test_een_training_verwijderen_laat_geen_open_rekening_achter(): void
+    {
+        Notification::fake();
+
+        $training = $this->training();
+        $this->actingAs($this->ouder)
+            ->post('/trainings/'.$training->id.'/inschrijven', ['player_id' => $this->keeper->id, 'payment_method' => 'cash'])
+            ->assertSessionHasNoErrors();
+
+        app(Tenancy::class)->set($this->school);
+        $rekening = Payment::sole();
+        $this->assertSame(PaymentStatus::Open, $rekening->status);
+
+        $this->actingAs($this->eigenaar)->delete('/trainings/'.$training->id)->assertRedirect('/trainings');
+
+        $this->assertModelMissing($training);
+        $this->assertSame(PaymentStatus::Cancelled, $rekening->refresh()->status);
+    }
+
+    public function test_zonder_betalingen_komt_er_geen_rekening_voor_een_losse_training(): void
+    {
+        Notification::fake();
+        $this->school->update(['features' => [Feature::Betalingen->value => false]]);
+
+        $training = $this->training(['payment_methods' => ['online']]);
+        $this->actingAs($this->ouder)
+            ->post('/trainings/'.$training->id.'/inschrijven', ['player_id' => $this->keeper->id])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, $training->enrollments()->count());
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_een_training_waarvoor_betaald_is_wordt_niet_verwijderd(): void
+    {
+        Notification::fake();
+
+        $training = $this->training();
+        $this->actingAs($this->ouder)
+            ->post('/trainings/'.$training->id.'/inschrijven', ['player_id' => $this->keeper->id, 'payment_method' => 'cash']);
+
+        app(Tenancy::class)->set($this->school);
+        Payment::sole()->forceFill(['status' => PaymentStatus::Paid, 'paid_at' => now()])->save();
+
+        $this->actingAs($this->eigenaar)->delete('/trainings/'.$training->id)->assertSessionHas('error');
+
+        $this->assertModelExists($training);
     }
 
     /** Afmelden is voor de ouder van het kind; een trainer of het kind zelf kan het niet. */

@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Trainings\TrainingRequest;
 use App\Models\Group;
 use App\Models\Location;
+use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Training;
 use App\Models\TrainingEnrollment;
@@ -24,6 +25,7 @@ use App\Support\Trainings\FamilyTrainings;
 use App\Support\Trainings\VisibleTrainings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -296,7 +298,25 @@ class TrainingController extends Controller
     {
         $this->authorize('delete', $training);
 
-        $training->delete();
+        // Rekeningen van losse aanmeldingen. Is er al voor betaald (of loopt
+        // een betaling), dan verwijderen we niet: dan raakt het geld zijn
+        // training kwijt. Afzeggen houdt alles bij elkaar en laat de ouders
+        // het weten. Wat nog open staat vervalt mee; anders bleef de ouder
+        // herinneringen krijgen voor een training die er niet meer is.
+        $rekeningen = Payment::query()
+            ->whereIn('training_enrollment_id', $training->enrollments()->select('id'))
+            ->get();
+
+        if ($rekeningen->contains(fn (Payment $p) => in_array($p->status, [PaymentStatus::Paid, PaymentStatus::Pending, PaymentStatus::PartiallyRefunded], true))) {
+            return back()->with('error', 'Voor deze training is al betaald. Zeg hem af in plaats van hem te verwijderen; dan krijgen de ouders bericht en blijft de betaling bij de training.');
+        }
+
+        DB::transaction(function () use ($training, $rekeningen) {
+            $rekeningen->filter(fn (Payment $p) => $p->status->isPayable())
+                ->each(fn (Payment $p) => $p->forceFill(['status' => PaymentStatus::Cancelled])->save());
+
+            $training->delete();
+        });
 
         return redirect()
             ->route('trainings.index')

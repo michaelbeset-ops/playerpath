@@ -191,6 +191,44 @@ class OfferingTest extends TestCase
         $this->assertSame('Keepersblok najaar (aanbod)', $groep->fresh()->name);
     }
 
+    /**
+     * De school haalt de training in de herfstvakantie weg en zet er een een
+     * dag op. De nachtelijke loop legde ze allebei terug.
+     */
+    public function test_weggehaalde_en_verplaatste_trainingen_komen_niet_terug(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-09-21'));
+
+        $this->actingAs($this->eigenaar)->post('/aanbod', $this->blokGegevens([
+            'name' => 'Woensdag O11', 'type' => ProductType::Doorlopend->value, 'billing_type' => 'maandelijks',
+            'interval' => 'monthly', 'amount' => '35,00', 'starts_on' => null, 'ends_on' => null,
+            'weekdays' => [3], 'starts_at' => '18:00', 'ends_at' => '19:00',
+        ]))->assertRedirect('/aanbod');
+
+        $aanbod = Product::firstWhere('name', 'Woensdag O11');
+        $groep = Group::firstWhere('product_id', $aanbod->id);
+        $trainingen = Training::where('group_id', $groep->id)->orderBy('starts_at')->get();
+
+        $this->actingAs($this->eigenaar)->delete("/trainings/{$trainingen[2]->id}")->assertRedirect();
+        $trainingen[3]->update(['starts_at' => $trainingen[3]->starts_at->addDay(), 'ends_at' => $trainingen[3]->ends_at->addDay()]);
+
+        $this->travelTo(CarbonImmutable::parse('2026-09-24'));
+        app(ScheduleOffering::class)->refresh($aanbod->refresh());
+
+        $dagen = Training::where('group_id', $groep->id)->orderBy('starts_at')->get()->map(fn ($t) => $t->starts_at->format('m-d'))->all();
+        $this->assertNotContains('10-07', $dagen);
+        $this->assertNotContains('10-14', $dagen);
+        $this->assertContains('10-15', $dagen);
+
+        // Het aanbod opnieuw opslaan haalt ze ook niet terug.
+        $this->actingAs($this->eigenaar)->put("/aanbod/{$aanbod->id}", $this->blokGegevens([
+            'name' => 'Woensdag O11', 'type' => ProductType::Doorlopend->value, 'billing_type' => 'maandelijks',
+            'interval' => 'monthly', 'amount' => '35,00', 'starts_on' => null, 'ends_on' => null,
+            'weekdays' => [3], 'starts_at' => '18:00', 'ends_at' => '19:00',
+        ]))->assertRedirect('/aanbod');
+        $this->assertSame(0, Training::where('group_id', $groep->id)->whereDate('starts_at', '2026-10-07')->count());
+    }
+
     public function test_een_kamp_krijgt_de_dagen_die_je_invult(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-09-21'));

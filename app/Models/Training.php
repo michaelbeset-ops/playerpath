@@ -57,6 +57,43 @@ class Training extends Model
         return $this->belongsTo(Location::class, 'location_id');
     }
 
+    /**
+     * Een training van een aanbod die je weghaalt of naar een andere dag
+     * zet, komt niet vanzelf terug. De nachtelijke loop legt het rooster van
+     * een doorlopende training opnieuw; zonder deze aantekening stond de
+     * training die je voor de kerstvakantie had verwijderd er de volgende
+     * ochtend weer, of de verplaatste training stond er twee keer.
+     */
+    protected static function booted(): void
+    {
+        static::deleted(fn (Training $training) => $training->overslaanInRooster($training->starts_at));
+
+        static::updated(function (Training $training) {
+            $was = $training->getOriginal('starts_at');
+
+            if ($was !== null && $training->wasChanged('starts_at') && $was->format('Y-m-d') !== $training->starts_at->format('Y-m-d')) {
+                $training->overslaanInRooster($was);
+            }
+        });
+    }
+
+    protected function overslaanInRooster(?\DateTimeInterface $dag): void
+    {
+        $aanbod = $this->group?->product;
+
+        if ($dag === null || $aanbod === null) {
+            return;
+        }
+
+        $ritme = $aanbod->schedule ?? [];
+        $ritme['skip'] = collect($ritme['skip'] ?? [])->push($dag->format('Y-m-d'))
+            // Wat voorbij is hoeft niet meer onthouden te worden.
+            ->filter(fn (string $d) => $d >= now()->toDateString())
+            ->unique()->sort()->values()->all();
+
+        $aanbod->forceFill(['schedule' => $ritme])->saveQuietly();
+    }
+
     protected function casts(): array
     {
         return [
