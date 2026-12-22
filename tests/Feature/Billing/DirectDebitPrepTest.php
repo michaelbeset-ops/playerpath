@@ -14,6 +14,7 @@ use App\Models\Payment;
 use App\Models\Player;
 use App\Models\School;
 use App\Models\User;
+use App\Notifications\BetalingHerinnering;
 use App\Notifications\BetalingMislukt;
 use App\Notifications\IncassoAankondiging;
 use App\Support\Enrollment\EnrollmentSettings;
@@ -217,5 +218,45 @@ class DirectDebitPrepTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertSame([3, 7, 14], EnrollmentSettings::for($this->school->refresh())->get('dunning')['days']);
+    }
+
+    /**
+     * De vooraankondiging belooft een afschrijving rond dag veertien. Een "je
+     * bent te laat" op dag drie, met een betaallink, liet ouders dubbel betalen.
+     */
+    public function test_een_aangekondigde_incasso_krijgt_geen_te_laat_herinnering(): void
+    {
+        Notification::fake();
+
+        $this->orderRekening([
+            'status' => PaymentStatus::Open,
+            'method' => PaymentMethod::DirectDebit,
+            'due_on' => now()->subDays(5)->toDateString(),
+            'prenotified_at' => now()->subDays(5),
+        ]);
+
+        $this->artisan('payments:remind');
+        Notification::assertNotSentTo($this->ouder, BetalingHerinnering::class);
+
+        // Lukt de incasso niet (geen mandaat meer), dan komt hij alsnog.
+        $this->travelTo(now()->addDays(20));
+        $this->artisan('payments:remind');
+        Notification::assertSentTo($this->ouder, BetalingHerinnering::class);
+    }
+
+    public function test_een_mislukte_betaling_krijgt_alleen_haar_eigen_herinneringen(): void
+    {
+        Notification::fake();
+        EnrollmentSettings::save($this->school, ['dunning' => ['days' => [3]]]);
+
+        $this->orderRekening(['status' => PaymentStatus::Failed, 'due_on' => now()->subDays(30)->toDateString()]);
+
+        foreach (range(1, 6) as $week) {
+            $this->travelTo(now()->addWeeks(1));
+            $this->artisan('payments:remind');
+        }
+
+        Notification::assertSentToTimes($this->ouder, BetalingMislukt::class, 1);
+        Notification::assertNotSentTo($this->ouder, BetalingHerinnering::class);
     }
 }

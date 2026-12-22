@@ -116,6 +116,11 @@ class MollieGateway implements PaymentGateway
 
     public function charge(Payment $payment, string $customerReference, string $webhookUrl): RemotePayment
     {
+        // Eén incasso per rekening per dag, ook als dit verzoek twee keer de
+        // deur uitgaat (een time-out, een herhaalde ronde): Mollie maakt bij
+        // dezelfde sleutel geen tweede betaling.
+        $this->client->setIdempotencyKey('incasso-'.$payment->id.'-'.now()->toDateString());
+
         $mollie = $this->client->payments->create([
             'amount' => [
                 'currency' => 'EUR',
@@ -150,6 +155,8 @@ class MollieGateway implements PaymentGateway
             checkoutUrl: $mollie->getCheckoutUrl(),
             customerReference: $mollie->customerId ?? null,
             mandateReference: $mollie->mandateId ?? null,
+            localId: is_numeric($mollie->metadata->payment_id ?? null) ? (int) $mollie->metadata->payment_id : null,
+            schoolId: is_numeric($mollie->metadata->school_id ?? null) ? (int) $mollie->metadata->school_id : null,
         );
     }
 
@@ -184,6 +191,13 @@ class MollieGateway implements PaymentGateway
 
         if ($mollie->isFailed() || $mollie->isExpired() || $mollie->isCanceled()) {
             return PaymentStatus::Failed;
+        }
+
+        // Onderweg: een ingediende incasso, of een betaling die de bank nog
+        // verwerkt. Dat is niet "open": dan kreeg de ouder een knop om nog
+        // eens te betalen en herinneringen, en betaalde hij dubbel.
+        if ($mollie->isPending() || $mollie->isAuthorized()) {
+            return PaymentStatus::Pending;
         }
 
         return PaymentStatus::Open;

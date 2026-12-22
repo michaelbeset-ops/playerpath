@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Billing;
 
+use App\Actions\Payments\StartCheckout;
+use App\Actions\Payments\SyncPayment;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\Role;
@@ -12,7 +14,9 @@ use App\Models\User;
 use App\Notifications\BetalingOntvangen;
 use App\Support\Payments\NotConnectedGateway;
 use App\Support\Payments\PaymentGateway;
+use App\Support\Payments\RemotePayment;
 use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -227,5 +231,86 @@ class CheckoutTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('payments', fn ($rijen) => collect($rijen)->where('payable', true)->count() === 0)
             );
+    }
+
+    /**
+     * Een tweede betaallink overschrijft het kenmerk. Werd de eerste toch nog
+     * betaald, dan vond de webhook de rekening niet en verdween dat geld.
+     * Nu zegt de provider zelf welke rekening het is.
+     */
+    public function test_een_oude_betaallink_die_alsnog_betaald_wordt_komt_binnen(): void
+    {
+        Notification::fake();
+
+        $this->betaling->forceFill(['external_reference' => 'tr_nieuw'])->save();
+        $this->gateway->remote['tr_oud'] = new RemotePayment(
+            reference: 'tr_oud',
+            status: PaymentStatus::Paid,
+            paidAt: CarbonImmutable::now(),
+            localId: $this->betaling->id,
+            schoolId: $this->school->id,
+        );
+
+        $this->post('/webhooks/mollie', ['id' => 'tr_oud'])->assertOk();
+
+        $this->betaling->refresh();
+        $this->assertSame(PaymentStatus::Paid, $this->betaling->status);
+        $this->assertSame('tr_oud', $this->betaling->external_reference);
+    }
+
+    public function test_de_provider_kan_geen_rekening_van_een_andere_school_aanwijzen(): void
+    {
+        $this->betaling->forceFill(['external_reference' => 'tr_nieuw'])->save();
+        $this->gateway->remote['tr_oud'] = new RemotePayment(
+            reference: 'tr_oud',
+            status: PaymentStatus::Paid,
+            localId: $this->betaling->id,
+            schoolId: $this->school->id + 1,
+        );
+
+        $this->post('/webhooks/mollie', ['id' => 'tr_oud'])->assertOk();
+
+        $this->assertSame(PaymentStatus::Open, $this->betaling->refresh()->status);
+    }
+
+    public function test_een_oude_betaallink_die_verloopt_raakt_de_lopende_betaling_niet(): void
+    {
+        $this->betaling->forceFill(['external_reference' => 'tr_nieuw', 'status' => PaymentStatus::Pending])->save();
+
+        app(SyncPayment::class)->handle(
+            $this->betaling,
+            new RemotePayment('tr_oud', PaymentStatus::Failed),
+        );
+
+        $this->betaling->refresh();
+        $this->assertSame(PaymentStatus::Pending, $this->betaling->status);
+        $this->assertSame('tr_nieuw', $this->betaling->external_reference);
+    }
+
+    public function test_een_geannuleerde_rekening_komt_niet_terug_door_een_mislukte_checkout(): void
+    {
+        $this->betaling->forceFill(['external_reference' => 'tr_x', 'status' => PaymentStatus::Cancelled])->save();
+
+        app(SyncPayment::class)->handle(
+            $this->betaling,
+            new RemotePayment('tr_x', PaymentStatus::Failed),
+        );
+
+        $this->assertSame(PaymentStatus::Cancelled, $this->betaling->refresh()->status);
+    }
+
+    public function test_een_betaling_in_behandeling_krijgt_geen_nieuwe_checkout(): void
+    {
+        $this->betaling->forceFill(['external_reference' => 'tr_incasso', 'status' => PaymentStatus::Pending])->save();
+
+        $this->assertNull(app(StartCheckout::class)->handle($this->betaling, 'https://terug.test'));
+        $this->assertSame('tr_incasso', $this->betaling->refresh()->external_reference);
+        $this->assertSame([], $this->gateway->started);
+    }
+
+    public function test_een_vreemde_webhook_geeft_geen_fout(): void
+    {
+        $this->post('/webhooks/mollie', ['id' => ['tr_a', 'tr_b']])->assertOk();
+        $this->post('/webhooks/mollie', ['id' => '../../etc'])->assertOk();
     }
 }

@@ -93,10 +93,20 @@ class SendPaymentReminders extends Command
                     $verstuurd++;
                 }
                 $betalingen = Payment::query()
-                    ->outstanding()
+                    // Alleen wat gewoon openstaat. Mislukt en gestorneerd hebben
+                    // hierboven hun eigen herinneringen met een eind; die kregen
+                    // er ook nog deze bij, elke twee weken, zonder eind.
+                    ->where('status', PaymentStatus::Open->value)
                     // Contant bij de training: dat rekent de ouder ter plaatse
                     // af, daar hoort geen aanmaning bij.
                     ->whereNot(fn ($q) => $q->whereNotNull('training_enrollment_id')->where('method', 'cash'))
+                    // Een aangekondigde incasso: de ouder heeft gelezen dat het
+                    // geld rond dag veertien wordt afgeschreven. Een "je bent te
+                    // laat" met een betaallink ervoor liet hem dubbel betalen.
+                    // Lukt de incasso niet binnen een week na die dag (geen
+                    // mandaat meer), dan komt de herinnering alsnog.
+                    ->where(fn ($q) => $q->whereNull('prenotified_at')
+                        ->orWhere('prenotified_at', '<=', now()->subDays(PrenotifyDirectDebits::DAGEN_VOORAF + 7)))
                     ->whereDate('due_on', '<=', $grens)
                     ->where(fn ($q) => $q->whereNull('reminded_at')->orWhere('reminded_at', '<=', now()->subWeeks(2)))
                     ->with('player.guardians')

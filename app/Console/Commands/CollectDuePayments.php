@@ -99,7 +99,12 @@ class CollectDuePayments extends Command
                             continue;
                         }
 
-                        $sync->handle($betaling, $gateway->charge($betaling, $klant, route('webhooks.mollie')));
+                        $remote = $gateway->charge($betaling, $klant, route('webhooks.mollie'));
+                        // Eerst het kenmerk vastleggen. Loopt het verwerken
+                        // hierna mis, dan ziet de ronde van morgen dat er al
+                        // een incasso loopt, en schrijft hij niet nog eens af.
+                        $betaling->forceFill(['external_reference' => $remote->reference])->save();
+                        $sync->handle($betaling, $remote);
                         $totaal++;
                     } catch (Throwable $e) {
                         Log::error('Incasso mislukt', ['payment' => $betaling->id, 'exception' => $e]);
