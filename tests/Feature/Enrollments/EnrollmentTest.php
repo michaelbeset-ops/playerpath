@@ -143,6 +143,39 @@ class EnrollmentTest extends TestCase
 
     // --- Indienen ---
 
+    /**
+     * Ingesloten op de site van de school (iframe) is er geen sessie. Dan komt
+     * het antwoord direct: een redirect met een melding in de sessie komt
+     * daar leeg aan, en de ouder zag nooit een bevestiging of een fout.
+     */
+    public function test_ingesloten_zonder_sessie_komt_de_bevestiging_direct(): void
+    {
+        Notification::fake();
+
+        $this->withHeaders(['X-Inertia' => 'true'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier())
+            ->assertOk()
+            ->assertJsonPath('component', 'enrollments/Public')
+            ->assertJsonPath('props.submitted.status', 'awaiting_approval')
+            ->assertJsonPath('props.submitted.new_account', true);
+
+        app(Tenancy::class)->set($this->school);
+        $this->assertTrue(User::where('email', 'marieke@voorbeeld.nl')->exists());
+    }
+
+    public function test_ingesloten_zonder_sessie_komen_de_fouten_direct(): void
+    {
+        $this->withHeaders(['X-Inertia' => 'true'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'geen-adres']))
+            ->assertOk()
+            ->assertJsonPath('component', 'enrollments/Public')
+            ->assertJsonPath('props.submitted', null)
+            ->assertJsonPath('props.errors.guardian_email', fn ($m) => is_string($m) && $m !== '');
+
+        app(Tenancy::class)->set($this->school);
+        $this->assertFalse(User::where('email', 'geen-adres')->exists());
+    }
+
     public function test_een_nieuwe_ouder_schrijft_zijn_kind_in_en_alles_ontstaat_in_een_keer(): void
     {
         Notification::fake();

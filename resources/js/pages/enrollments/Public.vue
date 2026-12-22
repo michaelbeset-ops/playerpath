@@ -267,6 +267,10 @@ const overzichtFout = ref<string | null>(null);
 // Vraagt de school niet naar de positie, dan gaat er ook geen mee.
 const kinderVoorServer = () => form.children.map((k) => ({ ...k, position: vraagt('positie') ? k.position : null }));
 
+// Ingesloten op de site van de school (iframe): inloggen kan daar niet, de
+// browser bewaart onze cookie in een iframe niet. Dus in een nieuw tabblad.
+const ingesloten = typeof window !== 'undefined' && window.self !== window.top;
+
 const xsrf = () => decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
 
 const haalOverzicht = async () => {
@@ -335,7 +339,13 @@ const betaalregel = computed(() => {
 const verstuur = () =>
     form
         .transform((gegevens) => ({ ...gegevens, children: kinderVoorServer() }))
-        .post('/inschrijven/' + props.enrollSchool.slug, { onError: () => window.scrollTo({ top: 0 }) });
+        .post('/inschrijven/' + props.enrollSchool.slug, {
+            // Ingesloten op de site van de school komt het antwoord direct,
+            // zonder redirect (geen sessie). Dan blijft wat je invulde staan.
+            preserveState: true,
+            onError: () => window.scrollTo({ top: 0 }),
+            onSuccess: () => window.scrollTo({ top: 0 }),
+        });
 
 // Een fout van de server op een stap die je al voorbij was: terug ernaartoe.
 // Het aanbod hoort bij stap 1, de betaalvorm en de opmerking bij Betalen.
@@ -432,7 +442,9 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
 
                 <p v-if="submitted.new_account" class="mt-4 text-sm">
                     Er is een account voor je aangemaakt.
-                    <a :href="loginUrl" class="font-medium text-primary underline underline-offset-4">Inloggen</a>
+                    <a :href="loginUrl" :target="ingesloten ? '_blank' : undefined" class="font-medium text-primary underline underline-offset-4"
+                        >Inloggen</a
+                    >
                 </p>
 
                 <!-- Ingelogd: terug naar waar je vandaan kwam. Nieuw account: inloggen is de weg. -->
@@ -447,6 +459,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                 <a
                     v-else-if="!submitted.new_account"
                     :href="loginUrl"
+                    :target="ingesloten ? '_blank' : undefined"
                     class="mt-5 inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
                 >
                     Inloggen
@@ -675,7 +688,10 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                 <div v-else-if="stap === 'jij'" class="mt-5 space-y-4">
                     <p class="text-sm text-muted-foreground">
                         Hiermee maak je een account aan, zodat je straks de trainingen, de spelerskaart en je betalingen ziet. Al een account?
-                        <a :href="loginUrl" class="font-medium text-primary underline underline-offset-4">Inloggen</a> en kom hier terug.
+                        <a :href="loginUrl" :target="ingesloten ? '_blank' : undefined" class="font-medium text-primary underline underline-offset-4"
+                            >Inloggen</a
+                        >
+                        en kom hier terug.
                     </p>
 
                     <div class="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
@@ -700,6 +716,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                                 <p>{{ fout('guardian_account') }}</p>
                                 <a
                                     :href="loginUrl"
+                                    :target="ingesloten ? '_blank' : undefined"
                                     class="mt-2 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
                                 >
                                     Inloggen
