@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Billing;
 
 use App\Actions\Payments\GeneratePayments;
 use App\Actions\Subscriptions\PlanCancellation;
+use App\Enums\BillingInterval;
+use App\Enums\BillingType;
+use App\Enums\EnrollmentStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
@@ -49,18 +52,18 @@ class SubscriptionController extends Controller
             ->orderByDesc('id');
 
         [$subscriptions, $pagina] = LoadMore::paginate($query, $request, 'subscriptions', self::PER_PAGINA, fn (Subscription $abonnement) => [
-                'id' => $abonnement->id,
-                'player' => $abonnement->player?->full_name,
-                'player_id' => $abonnement->player_id,
-                'plan' => $abonnement->product?->name,
-                'amount' => Money::format($abonnement->amount_cents),
-                'interval' => $abonnement->interval->label(),
-                'status' => $abonnement->status->value,
-                'status_label' => $abonnement->status->label(),
-                'method' => $abonnement->payment_method?->label(),
-                'starts_on' => $abonnement->starts_on->format('d-m-Y'),
-                'ends_on' => $abonnement->ends_on?->format('d-m-Y'),
-            ]);
+            'id' => $abonnement->id,
+            'player' => $abonnement->player?->full_name,
+            'player_id' => $abonnement->player_id,
+            'plan' => $abonnement->product?->name,
+            'amount' => Money::format($abonnement->amount_cents),
+            'interval' => $abonnement->interval->label(),
+            'status' => $abonnement->status->value,
+            'status_label' => $abonnement->status->label(),
+            'method' => $abonnement->payment_method?->label(),
+            'starts_on' => $abonnement->starts_on->format('d-m-Y'),
+            'ends_on' => $abonnement->ends_on?->format('d-m-Y'),
+        ]);
 
         return Inertia::render('billing/Subscriptions', [
             'subscriptions' => $subscriptions,
@@ -104,7 +107,7 @@ class SubscriptionController extends Controller
         $validated = $request->validate([
             // exists kent de global scope niet, dus expliciet op school begrenzen.
             'player_id' => ['required', 'integer', Rule::exists('players', 'id')->where('school_id', $schoolId)],
-            'product_id' => ['required', 'integer', Rule::exists('products', 'id')->where('school_id', $schoolId)->where('billing_type', \App\Enums\BillingType::Maandelijks->value)->where('is_active', true)],
+            'product_id' => ['required', 'integer', Rule::exists('products', 'id')->where('school_id', $schoolId)->where('billing_type', BillingType::Maandelijks->value)->where('is_active', true)],
             'payment_method' => ['required', Rule::enum(PaymentMethod::class)],
             'starts_on' => ['required', 'date'],
             // Een jaarbedrag in tien maandtermijnen is bij sportclubs normaal.
@@ -124,8 +127,8 @@ class SubscriptionController extends Controller
         // Termijnen splitsen één periode. Een maand in twaalf stukken levert
         // reeksen rekeningen op die over elkaar heen lopen.
         $maxTermijnen = match ($product->interval) {
-            \App\Enums\BillingInterval::Quarterly => 3,
-            \App\Enums\BillingInterval::Yearly => 12,
+            BillingInterval::Quarterly => 3,
+            BillingInterval::Yearly => 12,
             default => 1,
         };
 
@@ -192,6 +195,20 @@ class SubscriptionController extends Controller
             };
 
             $subscription->transitionTo($nieuw, ['ends_on' => $einde]);
+
+            // De inschrijving gaat mee. Weer actief na een geplande opzegging
+            // liet hem op "opzegging gepland" staan, en de nachtelijke ronde
+            // beëindigde hem dan alsnog; stoppen liet hem juist lopen.
+            $inschrijving = $subscription->enrollment;
+            $volgt = match (true) {
+                $nieuw === SubscriptionStatus::Active && $inschrijving?->status === EnrollmentStatus::CancellationPlanned => EnrollmentStatus::Active,
+                $stopt => EnrollmentStatus::Ended,
+                default => null,
+            };
+
+            if ($volgt !== null && $inschrijving?->status->canTransitionTo($volgt)) {
+                $inschrijving->transitionTo($volgt);
+            }
         }
 
         return back()->with('status', "Het abonnement staat nu op '{$nieuw->label()}'.");

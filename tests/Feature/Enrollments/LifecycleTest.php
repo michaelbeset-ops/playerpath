@@ -263,6 +263,30 @@ class LifecycleTest extends TestCase
      * Inschrijvingen uit het pakket halen stopte ook het aflopen van opgezegde
      * abonnementen: die bleven eeuwig op "opzegging gepland".
      */
+    /** Weer actief zetten liet de inschrijving op 'opzegging gepland', en de nacht beëindigde hem alsnog. */
+    public function test_een_opzegging_terugdraaien_zet_ook_de_inschrijving_terug(): void
+    {
+        app(Tenancy::class)->set($this->school);
+        $this->blok->update(['starts_on' => null, 'ends_on' => null, 'type' => 'doorlopend', 'stops_at_end' => false]);
+        $this->blok->syncPaymentOptions([['type' => 'abonnement', 'amount_cents' => 3000, 'interval' => 'monthly']]);
+        $optie = $this->blok->paymentOptions()->firstOrFail();
+        app(Tenancy::class)->forget();
+
+        $inschrijving = $this->bevestigdeInschrijving($optie->id);
+        $abonnement = Subscription::firstOrFail();
+        $this->actingAs($inschrijving->guardian)->post('/billing/abonnementen/'.$abonnement->id.'/opzeggen');
+        $this->assertSame(EnrollmentStatus::CancellationPlanned, $inschrijving->refresh()->status);
+
+        $this->actingAs($this->eigenaar)->patch('/subscriptions/'.$abonnement->id, ['status' => 'active'])->assertSessionHasNoErrors();
+
+        $this->assertSame(SubscriptionStatus::Active, $abonnement->refresh()->status);
+        $this->assertSame(EnrollmentStatus::Active, $inschrijving->refresh()->status);
+
+        $this->travelTo(CarbonImmutable::parse('2026-10-02'));
+        $this->artisan('enrollments:lifecycle');
+        $this->assertSame(EnrollmentStatus::Active, $inschrijving->refresh()->status);
+    }
+
     public function test_een_opgezegd_abonnement_loopt_ook_af_zonder_inschrijvingen(): void
     {
         app(Tenancy::class)->set($this->school);
