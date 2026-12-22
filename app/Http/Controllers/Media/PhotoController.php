@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Media;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
 use App\Models\User;
+use App\Rules\ReasonableImageSize;
 use App\Support\Media\ProfilePhoto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,7 +66,7 @@ class PhotoController extends Controller
     protected function valideer(Request $request): UploadedFile
     {
         $request->validate([
-            'photo' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
+            'photo' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120', new ReasonableImageSize],
         ], [
             'photo.required' => 'Kies een foto.',
             'photo.image' => 'Kies een afbeelding.',

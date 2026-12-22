@@ -43,7 +43,7 @@ class TrainerLoginTest extends TestCase
 
         $this->trainer = User::create([
             'school_id' => $this->school->id,
-            'name' => 'Aad Kattevilder',
+            'name' => 'Kees Voorbeeld',
             'email' => null,
             'password' => Str::password(40),
         ]);
@@ -58,30 +58,30 @@ class TrainerLoginTest extends TestCase
         $training->trainers()->attach($this->trainer->id);
 
         $this->actingAs($this->eigenaar)
-            ->post("/staff/trainers/{$this->trainer->id}/inlog", ['email' => 'Aad@Voorbeeld.nl'])
+            ->post("/staff/trainers/{$this->trainer->id}/inlog", ['email' => 'Kees@Voorbeeld.nl'])
             ->assertSessionHas('status');
 
         $uitnodiging = Invitation::firstOrFail();
-        $this->assertSame('aad@voorbeeld.nl', $uitnodiging->email);
+        $this->assertSame('kees@voorbeeld.nl', $uitnodiging->email);
         $this->assertSame($this->trainer->id, $uitnodiging->user_id);
         Notification::assertSentOnDemand(Uitnodiging::class);
 
         // Personeel zegt waar de uitnodiging heen ging.
         $this->actingAs($this->eigenaar)->get('/staff')->assertInertia(fn ($page) => $page
-            ->where('trainers', fn ($rijen) => collect($rijen)->firstWhere('id', $this->trainer->id)['invited_email'] === 'aad@voorbeeld.nl'));
+            ->where('trainers', fn ($rijen) => collect($rijen)->firstWhere('id', $this->trainer->id)['invited_email'] === 'kees@voorbeeld.nl'));
 
         auth()->logout();
 
-        $this->get('/uitnodiging/'.$uitnodiging->token)->assertOk()
-            ->assertInertia(fn ($page) => $page->where('invitation.email', 'aad@voorbeeld.nl'));
+        $this->get('/uitnodiging/'.$this->linkToken($uitnodiging))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('invitation.email', 'kees@voorbeeld.nl'));
 
-        $this->post('/uitnodiging/'.$uitnodiging->token, [
+        $this->post('/uitnodiging/'.$this->linkToken($uitnodiging), [
             'password' => 'Keeper-2026-lang',
             'password_confirmation' => 'Keeper-2026-lang',
         ])->assertRedirect();
 
         $this->trainer->refresh();
-        $this->assertSame('aad@voorbeeld.nl', $this->trainer->email);
+        $this->assertSame('kees@voorbeeld.nl', $this->trainer->email);
         $this->assertNotNull($this->trainer->email_verified_at);
         $this->assertTrue($this->trainer->isTrainer());
         $this->assertAuthenticatedAs($this->trainer);
@@ -114,7 +114,7 @@ class TrainerLoginTest extends TestCase
         $collega->assignRole(Role::Trainer->value);
 
         $this->actingAs($collega)
-            ->post("/staff/trainers/{$this->trainer->id}/inlog", ['email' => 'aad@voorbeeld.nl'])
+            ->post("/staff/trainers/{$this->trainer->id}/inlog", ['email' => 'kees@voorbeeld.nl'])
             ->assertForbidden();
     }
 

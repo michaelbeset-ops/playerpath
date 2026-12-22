@@ -64,7 +64,6 @@ class SendInvitation
                 'name' => $name,
                 'email' => $email,
                 'role' => $role,
-                'token' => Invitation::nieuwToken(),
                 'player_ids' => in_array($role, [Role::Ouder->value, Role::Speler->value], true) ? array_values($playerIds) : null,
                 'relationship' => $role === Role::Ouder->value ? $relationship : null,
                 'invited_by' => $inviter?->id,
@@ -74,7 +73,7 @@ class SendInvitation
                 // Vóór activatie: het account dat deze uitnodiging activeert.
                 // Daarna: het account dat eruit ontstond.
                 'user_id' => $account?->id,
-            ])->save();
+            ])->renewToken()->save();
 
             return $rij;
         });
@@ -89,6 +88,6 @@ class SendInvitation
     /** De welkomstmail versturen. Na de transactie: een mislukte opslag mag geen mail opleveren. */
     public function send(Invitation $invitation): void
     {
-        Notification::route('mail', $invitation->email)->notify(new Uitnodiging($invitation));
+        Notification::route('mail', $invitation->email)->notify(new Uitnodiging($invitation, (string) $invitation->linkToken));
     }
 }

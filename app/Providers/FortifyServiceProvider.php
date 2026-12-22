@@ -3,24 +3,37 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Responses\LogoutResponse;
+use App\Http\Responses\NeutralPasswordResetFailedResponse;
+use App\Http\Responses\NeutralPasswordResetLinkResponse;
 use App\Support\Mail\MailBrand;
+use App\Support\Security\AccountSecurity;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Contracts\FailedPasswordResetResponse;
+use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->singleton(LogoutResponseContract::class, LogoutResponse::class);
+        // Of een adres bij ons bekend is, is aan deze twee niet af te lezen.
+        $this->app->bind(FailedPasswordResetLinkRequestResponse::class, NeutralPasswordResetLinkResponse::class);
+        $this->app->bind(FailedPasswordResetResponse::class, NeutralPasswordResetFailedResponse::class);
     }
 
     /**
@@ -63,16 +76,33 @@ class FortifyServiceProvider extends ServiceProvider
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/ConfirmPassword'));
 
-        // Maximaal 5 inlogpogingen per minuut per e-mailadres + IP.
-        RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(
-                Str::lower($request->input(Fortify::username())).'|'.$request->ip()
-            );
-
-            return Limit::perMinute(5)->by($throttleKey);
+        Event::listen(TwoFactorAuthenticationConfirmed::class, fn ($event) => app(AccountSecurity::class)->twoFactorEnabled($event->user));
+        Event::listen(TwoFactorAuthenticationDisabled::class, function ($event) {
+            // Ook wie halverwege het instellen afbreekt komt hier; toen stond hij nog niet aan.
+            if ($event->user->wasChanged('two_factor_confirmed_at')) {
+                app(AccountSecurity::class)->twoFactorDisabled($event->user);
+            }
         });
 
-        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id')));
+        Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/TwoFactorChallenge'));
+
+        // Drie grendels op het inloggen: per account vanaf één plek, per plek
+        // over alle accounts (een club deelt één wifi, dus niet te krap), en
+        // per account over alle plekken samen.
+        RateLimiter::for('login', function (Request $request) {
+            $email = Str::transliterate(Str::lower((string) $request->input(Fortify::username())));
+
+            return [
+                Limit::perMinute(5)->by('login|'.$email.'|'.$request->ip()),
+                Limit::perMinute(30)->by('login|ip|'.$request->ip()),
+                Limit::perHour(50)->by('login|account|'.$email),
+            ];
+        });
+
+        RateLimiter::for('two-factor', fn (Request $request) => [
+            Limit::perMinute(5)->by('2fa|'.$request->session()->get('login.id')),
+            Limit::perHour(30)->by('2fa|uur|'.$request->session()->get('login.id')),
+        ]);
     }
 
     /**

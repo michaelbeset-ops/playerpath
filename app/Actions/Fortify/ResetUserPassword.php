@@ -3,6 +3,7 @@
 namespace App\Actions\Fortify;
 
 use App\Models\User;
+use App\Support\Security\AccountSecurity;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +26,9 @@ class ResetUserPassword implements ResetsUserPasswords
             'password' => $this->passwordRules(),
         ])->validate();
 
+        // Kiest iemand hier zijn allereerste wachtwoord, dan is er niets gewijzigd.
+        $wasInGebruik = $user->email_verified_at !== null;
+
         $user->forceFill([
             'password' => Hash::make($input['password']),
             // Wie via de link in zijn mail een wachtwoord kiest, heeft daarmee
@@ -33,6 +37,13 @@ class ResetUserPassword implements ResetsUserPasswords
             // de eigenaar allang was ingelogd - en dan kun je aan de lijst niet
             // zien of iemand zijn account in gebruik heeft genomen.
             'email_verified_at' => $user->email_verified_at ?? now(),
+            // Een nieuw e-mailadres dat nog op bevestiging wachtte vervalt: wie
+            // zijn account terugpakt wil niet dat die wissel alsnog doorgaat.
+            'pending_email' => null,
         ])->save();
+
+        if ($wasInGebruik) {
+            app(AccountSecurity::class)->passwordChanged($user, 'hersteld via de mail');
+        }
     }
 }

@@ -107,7 +107,7 @@ class InvitationTest extends TestCase
 
         $uitnodiging = Invitation::first();
 
-        $this->get('/uitnodiging/'.$uitnodiging->token)
+        $this->get('/uitnodiging/'.$this->linkToken($uitnodiging))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('auth/AcceptInvitation')
@@ -118,7 +118,7 @@ class InvitationTest extends TestCase
         // Een ouder gaat eerst langs de foto van zijn kind; daar mag hij
         // "later" zeggen, maar de vraag komt op het moment dat hij er tijd
         // voor heeft.
-        $this->post('/uitnodiging/'.$uitnodiging->token, [
+        $this->post('/uitnodiging/'.$this->linkToken($uitnodiging), [
             'password' => 'EenGoedWachtwoord!1',
             'password_confirmation' => 'EenGoedWachtwoord!1',
         ])->assertRedirect('/welkom/foto');
@@ -142,7 +142,7 @@ class InvitationTest extends TestCase
             'recipients' => 'Sanne <sanne@voorbeeld.nl>',
         ]);
 
-        $token = Invitation::first()->token;
+        $token = $this->linkToken(Invitation::first());
 
         $this->post('/uitnodiging/'.$token, [
             'password' => 'EenGoedWachtwoord!1',
@@ -166,11 +166,11 @@ class InvitationTest extends TestCase
         $uitnodiging = Invitation::first();
         $uitnodiging->forceFill(['expires_at' => now()->subDay()])->save();
 
-        $this->get('/uitnodiging/'.$uitnodiging->token)
+        $this->get('/uitnodiging/'.$this->linkToken($uitnodiging))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('invitation', null));
 
-        $this->post('/uitnodiging/'.$uitnodiging->token, [
+        $this->post('/uitnodiging/'.$this->linkToken($uitnodiging), [
             'password' => 'EenGoedWachtwoord!1',
             'password_confirmation' => 'EenGoedWachtwoord!1',
         ])->assertRedirect('/login');

@@ -164,7 +164,7 @@ class PlatformSchoolTest extends TestCase
 
         // Activeren maakt het eigenaaraccount, bij deze school.
         $this->app['auth']->forgetGuards();
-        $this->post('/uitnodiging/'.$uitnodiging->token, [
+        $this->post('/uitnodiging/'.$this->linkToken($uitnodiging), [
             'password' => 'Welkom-Rob-2026!',
             'password_confirmation' => 'Welkom-Rob-2026!',
         ])->assertRedirect('/dashboard');

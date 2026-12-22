@@ -211,6 +211,39 @@ Zelfregistratie staat **uit**. Scholen en eigenaren zet je op met
 `php artisan school:create`; trainers en ouders worden later uitgenodigd door
 de eigenaar.
 
+### 3.5 Beveiliging
+
+Wat er rond de tenancy en de policies heen staat, en waar:
+
+| Onderdeel | Bestand |
+|---|---|
+| Kopteksten en CSP | `Http/Middleware/SecurityHeaders` |
+| Eigen adressen (Host-header) | `Support/Security/TrustedHosts` |
+| Vreemde Referer negeren | `Http/Middleware/IgnoreForeignReferer` |
+| Limieten | `ThrottlePerRoute` (alias `throttle`), `ThrottlePasswordChecks`, en `login` in `FortifyServiceProvider` |
+| Wijzigingen aan een account | `Support/Security/AccountSecurity` |
+| Meekijken verandert geen account | `BlockAccountManagementWhileImpersonating` |
+| Wachtwoordregel | `AppServiceProvider::passwordRule()` |
+
+- **Een nieuwe externe bron hoort in `SecurityHeaders::policy()`**, anders
+  blokkeert de browser hem. Een los `<script>` in Blade krijgt een
+  `nonce` met `Vite::cspNonce()`. Nooit `unsafe-inline` bij scripts.
+- **`RouteAccessTest` loopt elke route af.** Een nieuwe route zonder inlog zet
+  je daar bewust in de lijst; een nieuw soort record in een URL zet je bij de
+  records van de andere school.
+- **Elke wijziging aan hoe iemand inlogt gaat via `AccountSecurity`**: mail aan
+  de gebruiker plus een regel in `platform_logs`. Downloads worden ook gelogd.
+- **Een nieuw e-mailadres geldt pas na bevestiging** (`users.pending_email`).
+  `email_verified_at` betekent "geactiveerd" en wordt nooit leeggemaakt.
+- **Tweestapsverificatie is een keuze per account** (Fortify, met eigen schermen
+  onder Instellingen → Beveiliging). Uitzetten voor iemand die zijn telefoon
+  kwijt is: `php artisan playerpath:2fa-uit {email}`.
+- **Een nieuw wachtwoord logt andere apparaten uit** (`AuthenticateSession`).
+- **Van een uitnodiging staat alleen de hash in de database.** Het token zelf
+  staat in de mail; `Invitation::renewToken()` maakt een nieuwe link.
+- **Tekst in een export is altijd een tekstcel** (`ExportWriter::tekst()`).
+- **Bestanden met echte namen horen niet in git**, ook niet als testdata.
+
 ---
 
 ## 4. Huisstijl

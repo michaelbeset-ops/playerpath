@@ -2,7 +2,7 @@
 import Avatar from '@/components/Avatar.vue';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Bell, KeyRound, UserRound } from 'lucide-vue-next';
+import { Bell, ShieldCheck, UserRound } from 'lucide-vue-next';
 import { computed, type Component } from 'vue';
 
 /**
@@ -17,7 +17,7 @@ import { computed, type Component } from 'vue';
  */
 const items: (NavItem & { icon: Component; hint: string })[] = [
     { title: 'Profiel', href: '/settings/profile', icon: UserRound, hint: 'Foto, naam en e-mail' },
-    { title: 'Wachtwoord', href: '/settings/password', icon: KeyRound, hint: 'Kies een nieuw wachtwoord' },
+    { title: 'Beveiliging', href: '/settings/password', icon: ShieldCheck, hint: 'Wachtwoord en tweestapsverificatie' },
     { title: 'Meldingen', href: '/settings/notifications', icon: Bell, hint: 'Welke e-mails je krijgt' },
 ];
 
@@ -62,7 +62,7 @@ const currentPath = window.location.pathname;
                         :href="item.href"
                         class="flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-2 py-2.5 text-center text-sm transition lg:w-full lg:flex-row lg:gap-3 lg:px-3 lg:text-left"
                         :class="
-                            currentPath === item.href
+                            currentPath === item.href || (item.href === '/settings/password' && currentPath === '/settings/tweestaps')
                                 ? 'border-primary/40 bg-primary/10 font-semibold text-primary'
                                 : 'border-border bg-card text-foreground hover:border-primary'
                         "

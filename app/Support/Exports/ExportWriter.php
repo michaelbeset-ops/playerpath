@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use Illuminate\Support\Str;
 use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Writer\CSV\Options as CsvOptions;
@@ -70,7 +71,7 @@ class ExportWriter
         $writer->addRow(Row::fromValues($export->headings()));
 
         foreach ($export->rows($filters) as $rij) {
-            $writer->addRow(Row::fromValues(array_map(fn ($w) => $w ?? '', array_values($rij))));
+            $writer->addRow(Row::fromValues(array_map($this->veiligeCsv(...), array_values($rij))));
         }
 
         $writer->close();
@@ -105,8 +106,8 @@ class ExportWriter
 
             // De kop: school, titel en periode. Over de volle breedte, zodat
             // een lange schoolnaam niet in kolom A klem zit.
-            $writer->addRow(Row::fromValuesWithStyle([$school ?? config('app.name')], $kop));
-            $writer->addRow(Row::fromValuesWithStyle([$export->title().' - '.$sheet->title.'  ·  '.$periode.'  ·  gemaakt op '.now()->format('d-m-Y H:i')], $subkop));
+            $writer->addRow(new Row([$this->tekst($school ?? config('app.name'), $kop)]));
+            $writer->addRow(new Row([$this->tekst($export->title().' - '.$sheet->title.'  ·  '.$periode.'  ·  gemaakt op '.now()->format('d-m-Y H:i'), $subkop)]));
             $writer->addRow(Row::fromValues(['']));
 
             if ($aantalKolommen > 1) {
@@ -114,7 +115,7 @@ class ExportWriter
                 $opties->mergeCells(0, 2, $aantalKolommen - 1, 2, $index);
             }
 
-            $writer->addRow(Row::fromValuesWithStyle($sheet->headings, $koppen));
+            $writer->addRow(new Row(array_map(fn (string $h) => $this->tekst($h, $koppen), $sheet->headings)));
 
             // Rijen eerst verzamelen: de kolombreedtes en de totalen hebben ze
             // allemaal nodig. Een schooloverzicht is hooguit enkele duizenden
@@ -174,12 +175,19 @@ class ExportWriter
             return Cell::fromValue('', $basis);
         }
 
+        // Tekst in een getallenkolom ("Totaal", "n.v.t.") blijft tekst.
+        if (in_array($soort, ['money', 'number', 'int'], true) && ! is_numeric($waarde)) {
+            return $this->tekst((string) $waarde, $basis);
+        }
+
         return match ($soort) {
             'money' => Cell::fromValue((float) $waarde, $stijl->withFormat('"€ "#,##0.00')),
-            'number' => Cell::fromValue(is_numeric($waarde) ? $waarde + 0 : $waarde, $stijl->withFormat('0.0')),
-            'int' => Cell::fromValue(is_numeric($waarde) ? (int) $waarde : $waarde, $stijl->withFormat('0')),
+            'number' => Cell::fromValue($waarde + 0, $stijl->withFormat('0.0')),
+            'int' => Cell::fromValue((int) $waarde, $stijl->withFormat('0')),
             'date' => $this->datum($waarde, $stijl),
-            default => Cell::fromValue(is_numeric($waarde) && ! is_string($waarde) ? $waarde : (string) $waarde, $basis),
+            default => is_int($waarde) || is_float($waarde) || is_bool($waarde)
+                ? Cell::fromValue($waarde, $basis)
+                : $this->tekst((string) $waarde, $basis),
         };
     }
 
@@ -194,7 +202,33 @@ class ExportWriter
             }
         }
 
-        return Cell::fromValue((string) $waarde);
+        return $this->tekst((string) $waarde);
+    }
+
+    /**
+     * Altijd een tekstcel, wat er ook in staat.
+     *
+     * `Cell::fromValue()` maakt van tekst die met een = begint een formule. Een
+     * naam komt uit een openbaar inschrijfformulier, en die hoort in de Excel
+     * van de school nooit iets uit te rekenen of op te halen.
+     */
+    protected function tekst(string $waarde, ?Style $stijl = null): Cell
+    {
+        return new StringCell($waarde, $stijl);
+    }
+
+    /**
+     * Hetzelfde voor CSV, dat geen celsoorten kent: een apostrof ervoor maakt
+     * er in Excel tekst van. Negatieve bedragen en telefoonnummers met een plus
+     * blijven zoals ze zijn; daar valt niets mee uit te voeren.
+     */
+    protected function veiligeCsv(mixed $waarde): mixed
+    {
+        if (! is_string($waarde) || ! preg_match('/^\s*[=+\-@\t\r]/', $waarde) || preg_match('/^[+-]?[\d\s.,()-]+$/', $waarde)) {
+            return $waarde ?? '';
+        }
+
+        return "'".$waarde;
     }
 
     protected function hoofdblad(Export $export, array $filters): Sheet

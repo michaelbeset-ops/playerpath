@@ -1,14 +1,20 @@
 <?php
 
+use App\Http\Middleware\BlockAccountManagementWhileImpersonating;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\IgnoreForeignReferer;
 use App\Http\Middleware\RequireFeature;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetCurrentSchool;
 use App\Http\Middleware\ShareBranding;
+use App\Http\Middleware\ThrottlePasswordChecks;
+use App\Http\Middleware\ThrottlePerRoute;
+use App\Support\Security\TrustedHosts;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Session\Middleware\AuthenticateSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,7 +31,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // een proces op deze machine mag zeggen wat het schema was.
         // 'feature:kalender' op een route sluit hem af als de school die
         // functie uit heeft staan. Zie App\Enums\Feature.
-        $middleware->alias(['feature' => RequireFeature::class]);
+        $middleware->alias([
+            'feature' => RequireFeature::class,
+            // Een teller per route in plaats van één per gebruiker.
+            'throttle' => ThrottlePerRoute::class,
+        ]);
 
         // Op elk antwoord, ook op de webhook en de publieke pagina's.
         $middleware->append(SecurityHeaders::class);
@@ -35,13 +45,25 @@ return Application::configure(basePath: dirname(__DIR__))
             '::1',
         ]);
 
+        // Alleen de eigen adressen. Laravel bouwt links (wachtwoord kiezen,
+        // uitnodigingen) uit de Host-header van het verzoek; die moet dus van
+        // ons zijn. Lokaal en in tests staat deze controle uit. De patronen
+        // worden verankerd, want Symfony leest ze als losse reguliere expressie.
+        $middleware->trustHosts(at: fn () => TrustedHosts::patterns(), subdomains: false);
+
         // De webhook komt van Mollie, niet uit een browser met een sessie.
         $middleware->validateCsrfTokens(except: ['webhooks/mollie']);
 
         // SetCurrentSchool staat bewust vóór Inertia: alles wat daarna draait
         // (inclusief gedeelde props) werkt al binnen de juiste school.
         $middleware->web(append: [
+            IgnoreForeignReferer::class,
+            // Wijzigt iemand zijn wachtwoord, dan vallen zijn andere apparaten
+            // eruit. Zonder deze regel blijft een oude sessie gewoon geldig.
+            AuthenticateSession::class,
             SetCurrentSchool::class,
+            BlockAccountManagementWhileImpersonating::class,
+            ThrottlePasswordChecks::class,
             ShareBranding::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

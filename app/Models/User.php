@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -32,7 +33,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use HasFactory, HasRoles, Notifiable, TwoFactorAuthenticatable;
 
     protected $fillable = [
         'school_id',
@@ -44,6 +45,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        // De ingelogde gebruiker gaat als gedeelde prop naar elke pagina.
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**
@@ -78,6 +82,7 @@ class User extends Authenticatable
             'dashboard_layout' => 'array',
             'deactivated_at' => 'datetime',
             'email_verified_at' => 'datetime',
+            'two_factor_confirmed_at' => 'datetime',
             'password' => 'hashed',
         ];
     }

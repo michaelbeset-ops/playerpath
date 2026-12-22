@@ -19,8 +19,9 @@ use Illuminate\Support\Str;
  *
  * Drie eigenschappen die dit veilig houden:
  *
- * 1. **Het token is 64 willekeurige tekens** en staat in de URL. Niet te raden,
- *    en het geeft alleen recht om één account te activeren.
+ * 1. **De link draagt 64 willekeurige tekens.** Niet te raden, en hij geeft
+ *    alleen recht om één account te activeren. In de database staat alleen de
+ *    hash; de link zelf bestaat verder alleen in de mail.
  * 2. **De uitnodiging verloopt**, met een termijn die de school zelf zet. Een
  *    link uit een oude mailbox hoort na een tijd niets meer te doen.
  * 3. **Een gebruikte uitnodiging is op.** `accepted_at` wordt gezet en het
@@ -40,6 +41,8 @@ class Invitation extends Model
         'expires_at',
     ];
 
+    protected $hidden = ['token'];
+
     protected function casts(): array
     {
         return [
@@ -50,9 +53,20 @@ class Invitation extends Model
         ];
     }
 
-    public static function nieuwToken(): string
+    /** Het token zoals het in de link staat. Alleen bekend zolang de uitnodiging net gemaakt is. */
+    public ?string $linkToken = null;
+
+    /** Een nieuwe link: de oude werkt daarna niet meer. Zelf nog opslaan. */
+    public function renewToken(): static
     {
-        return Str::random(64);
+        $this->linkToken = Str::random(64);
+
+        return $this->forceFill(['token' => self::hashToken($this->linkToken)]);
+    }
+
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
     }
 
     public function school(): BelongsTo

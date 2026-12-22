@@ -26,6 +26,21 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            // Alleen bij een ander adres: daarmee verandert waar je mee inlogt.
+            'current_password' => [
+                Rule::requiredIf($this->input('email') !== $this->user()->email),
+                'nullable',
+                'string',
+                'current_password',
+            ],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'current_password.required' => 'Vul je wachtwoord in om je e-mailadres te wijzigen.',
         ];
     }
 }

@@ -8,8 +8,10 @@ use App\Support\Payments\MollieGateway;
 use App\Support\Payments\NotConnectedGateway;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Mollie\Api\MollieApiClient;
 
 class AppServiceProvider extends ServiceProvider
@@ -43,8 +45,30 @@ class AppServiceProvider extends ServiceProvider
         });
     }
 
+    /**
+     * De eisen aan een wachtwoord, voor iedereen dezelfde.
+     *
+     * Lengte telt het zwaarst; verplichte leestekens leveren vooral "Welkom01!"
+     * op. Op productie kijken we ook of het in een bekend datalek voorkomt (er
+     * gaat alleen een stukje van de hash naar buiten, nooit het wachtwoord).
+     */
+    public static function passwordRule(): Password
+    {
+        $regel = Password::min(10)->letters()->numbers();
+
+        return app()->isProduction() ? $regel->uncompromised() : $regel;
+    }
+
     public function boot(): void
     {
+        // In de testsuite de standaard van Laravel; PasswordPolicyTest toetst
+        // de echte regel.
+        Password::defaults(fn () => app()->runningUnitTests() ? null : self::passwordRule());
+
+        // Een naam of omschrijving met blokhaken erin wordt in een mail geen
+        // klikbare link. Die teksten komen deels uit openbare formulieren.
+        Markdown::withSecuredEncoding();
+
         // Platformbeheer hangt niet aan een model, dus het gaat via gates in
         // plaats van een modelpolicy. Ze staan hier zodat de rolcontrole ook
         // buiten de middleware nog een keer plaatsvindt: twee sloten op

@@ -143,7 +143,7 @@ class GuardianTest extends TestCase
             'email' => 'marieke@voorbeeld.nl',
         ]);
 
-        $token = Invitation::withoutSchoolScope()->where('email', 'marieke@voorbeeld.nl')->value('token');
+        $token = $this->linkToken(Invitation::withoutSchoolScope()->where('email', 'marieke@voorbeeld.nl')->firstOrFail());
 
         $this->app['auth']->forgetGuards();
         $this->post('/uitnodiging/'.$token, [

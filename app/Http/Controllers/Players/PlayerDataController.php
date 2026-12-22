@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Player;
 use App\Support\Exports\ExportWriter;
 use App\Support\Exports\PlayerDataExport;
+use App\Support\Platform\PlatformAudit;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -27,6 +28,8 @@ class PlayerDataController extends Controller
     {
         abort_unless($request->user()->isEigenaar(), 403);
         $this->authorize('view', $player);
+
+        app(PlatformAudit::class)->account($request->user(), 'export.player', 'Alle gegevens van een speler gedownload', ['player_id' => $player->id]);
 
         return $this->writer->download(new PlayerDataExport($player), 'xlsx', []);
     }

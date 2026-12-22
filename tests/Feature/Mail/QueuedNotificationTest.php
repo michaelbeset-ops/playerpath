@@ -103,11 +103,11 @@ class QueuedNotificationTest extends TestCase
             'player_ids' => [$this->speler->id],
             'expires_at' => now()->addDays(14),
         ]);
-        $uitnodiging->forceFill(['token' => Invitation::nieuwToken()])->save();
+        $uitnodiging->renewToken()->save();
 
         app(Tenancy::class)->forget();
 
-        NotificationFacade::route('mail', 'anna@voorbeeld.nl')->notify(new Uitnodiging($uitnodiging));
+        NotificationFacade::route('mail', 'anna@voorbeeld.nl')->notify(new Uitnodiging($uitnodiging, $uitnodiging->linkToken));
 
         $html = $this->laatsteMail();
 

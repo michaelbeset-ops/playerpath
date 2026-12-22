@@ -151,7 +151,7 @@ class ExportTest extends TestCase
         $zip->close();
         unlink($pad);
 
-        $this->assertStringContainsString(htmlspecialchars($this->school->name), $blad);
+        $this->assertStringContainsString(htmlspecialchars($this->school->name, ENT_NOQUOTES), $blad);
         $this->assertStringContainsString('Trainingen - Trainingen', $blad);
         $this->assertStringContainsString('Totaal', $blad);
         // De kop staat over de volle breedte, en de kolommen hebben een breedte.

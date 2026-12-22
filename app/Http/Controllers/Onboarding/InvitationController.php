@@ -8,11 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Invitation;
 use App\Models\Player;
 use App\Models\User;
-use App\Notifications\Uitnodiging;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 
 /**
@@ -138,14 +136,13 @@ class InvitationController extends Controller
         $dagen = (int) ($request->user()->school->invitation_valid_days ?: 14);
 
         // Nieuw token: de oude link hoort daarna niets meer te doen.
-        $invitation->forceFill([
-            'token' => Invitation::nieuwToken(),
+        $invitation->renewToken()->forceFill([
             'expires_at' => now()->addDays($dagen),
             'last_sent_at' => now(),
             'sent_count' => $invitation->sent_count + 1,
         ])->save();
 
-        Notification::route('mail', $invitation->email)->notify(new Uitnodiging($invitation));
+        $this->uitnodigen->send($invitation);
 
         return back()->with('status', "De uitnodiging is opnieuw verstuurd naar {$invitation->email}.");
     }

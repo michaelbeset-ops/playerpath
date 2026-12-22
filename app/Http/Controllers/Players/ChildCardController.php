@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
@@ -36,6 +37,9 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
  */
 class ChildCardController extends Controller
 {
+    /** Vierhonderd dagen, het langste dat browsers een cookie bewaren. */
+    private const ONTHOUDEN_MINUTEN = 60 * 24 * 400;
+
     public function __construct(
         protected Tenancy $tenancy,
         protected EnsurePlayerAccount $accounts,
@@ -60,7 +64,12 @@ class ChildCardController extends Controller
         // dashboard uitkomen en denken dat de link niets doet.
         if (Auth::id() !== $user->id) {
             Auth::logout();
+            // Een kind heeft geen wachtwoord om opnieuw mee in te loggen, dus
+            // hier geldt niet de gewone termijn van "Ingelogd blijven".
+            Auth::guard('web')->setRememberDuration(self::ONTHOUDEN_MINUTEN);
             Auth::login($user, remember: true);
+            // En "terug" toont niet meer wat de ouder hiervoor open had staan.
+            Inertia::clearHistory();
             $request->session()->regenerate();
         }
 

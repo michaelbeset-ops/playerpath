@@ -152,7 +152,7 @@ class AcceptInvitationController extends Controller
     {
         $uitnodiging = Invitation::withoutSchoolScope()
             ->with('school')
-            ->where('token', $token)
+            ->where('token', Invitation::hashToken($token))
             ->first();
 
         if ($uitnodiging === null || ! $uitnodiging->isOpen() || ! $uitnodiging->school?->is_active) {

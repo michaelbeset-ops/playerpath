@@ -209,7 +209,30 @@ Die verzorgt drie dingen, in deze volgorde:
 De volgorde is bewust: een verse rekening moet mee kunnen in de incasso en mag
 niet een uur later al als achterstallig gelden.
 
-## 6. Backups
+## 6. Beveiliging op de server
+
+Deze regels horen in de omgeving (Forge → Site → Environment):
+
+```
+SESSION_ENCRYPT=true
+SESSION_SECURE_COOKIE=true
+APP_URL=https://app.playerpath.nl
+```
+
+- **`APP_URL` moet precies het adres zijn waarop de app draait.** Een verzoek op
+  een ander adres krijgt een 400. Draait de app ook op een tweede adres, zet dat
+  dan in `APP_TRUSTED_HOSTS`. Met `APP_DOMAIN` horen alle subdomeinen er vanzelf
+  bij.
+- **`SESSION_ENCRYPT` omzetten logt iedereen één keer uit**, behalve wie
+  "Ingelogd blijven" had aangevinkt.
+- **Platformbeheerders zetten tweestapsverificatie aan** (Instellingen →
+  Beveiliging). `playerpath:check` geeft een aandachtspunt zolang dat niet zo is.
+- Telefoon én herstelcodes kwijt? `php artisan playerpath:2fa-uit adres@voorbeeld.nl`,
+  nadat je hebt gecontroleerd met wie je praat.
+
+Backups staan hieronder; versleutel ze als Forge of de opslag dat aanbiedt.
+
+## 6b. Backups
 
 Zet dagelijkse databasebackups aan (Forge kan dit naar een EU-bucket) en
 bewaar ze **buiten** dezelfde server. Een backup op de schijf die stukgaat is

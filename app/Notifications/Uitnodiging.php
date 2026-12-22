@@ -8,6 +8,7 @@ use App\Models\Invitation;
 use App\Support\Mail\MailBrand;
 use App\Support\Tenancy\WithSchool;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -38,11 +39,12 @@ use Illuminate\Notifications\Notification;
  * bestaat immers nog niet - dus de school komt uit de uitnodiging en niet uit
  * `$notifiable`. Daarom gebruikt deze klasse `SendsFromSchool` níét.
  */
-class Uitnodiging extends Notification implements ShouldQueue
+class Uitnodiging extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public Invitation $invitation) {}
+    /** @param  string  $token  het token uit de link; in de database staat alleen de hash */
+    public function __construct(public Invitation $invitation, public string $token) {}
 
     /** @return list<string> */
     public function via(object $notifiable): array
@@ -92,7 +94,7 @@ class Uitnodiging extends Notification implements ShouldQueue
             'isOuder' => $isOuder,
             'rol' => $this->invitation->role,
             'kinderen' => $kinderen,
-            'url' => url('/uitnodiging/'.$this->invitation->token),
+            'url' => url('/uitnodiging/'.$this->token),
             'verlooptOp' => $this->invitation->expires_at->translatedFormat('j F Y'),
             'vanPlatform' => $vanPlatform,
             'afzender' => $vanPlatform ? MailBrand::PLATFORM_AFZENDER : $school->name,

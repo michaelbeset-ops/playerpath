@@ -6,6 +6,7 @@ use App\Models\Product;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * De afbeelding bij een aanbod, voor in de shop en op de inschrijfpagina.
@@ -22,11 +23,13 @@ class ProductImage
 
     public function store(Product $product, UploadedFile $bestand): void
     {
+        // Eerst lezen, dan pas de oude weg.
+        $verkleind = $this->verklein($bestand);
+
         $this->delete($product, save: false);
 
         $map = 'products/'.$product->school_id;
         $naam = $map.'/'.Str::random(40).'.jpg';
-        $verkleind = $this->verklein($bestand);
 
         if ($verkleind === null) {
             $product->forceFill(['photo_path' => $bestand->store($map, 'public')])->save();
@@ -67,8 +70,10 @@ class ProductImage
 
         $bron = @imagecreatefromstring($inhoud);
 
+        // Kunnen we hem niet openen, dan is het geen foto die we willen bewaren
+        // en tonen. Alleen zonder GD (hierboven) gaat het origineel door.
         if ($bron === false) {
-            return null;
+            throw ValidationException::withMessages(['photo' => 'Deze foto kunnen we niet lezen. Probeer een jpg of png.']);
         }
 
         $breedte = imagesx($bron);

@@ -190,7 +190,7 @@ class PreviewMails extends Command
             'player_ids' => [$speler->id],
             'expires_at' => now()->addDays(14),
         ]);
-        $uitnodiging->forceFill(['token' => Invitation::nieuwToken()])->save();
+        $uitnodiging->renewToken()->save();
 
         // Een eigenaar krijgt zijn uitnodiging van PlayerPath, niet van de school.
         $uitnodigingEigenaar = new Invitation([
@@ -199,7 +199,7 @@ class PreviewMails extends Command
             'role' => Role::Eigenaar->value,
             'expires_at' => now()->addDays(14),
         ]);
-        $uitnodigingEigenaar->forceFill(['token' => Invitation::nieuwToken()])->save();
+        $uitnodigingEigenaar->renewToken()->save();
 
         return compact(
             'school', 'eigenaar', 'ouder', 'speler', 'groep', 'training', 'aanbod',
@@ -218,8 +218,8 @@ class PreviewMails extends Command
         $eigenaar = $w['eigenaar'];
 
         return [
-            'uitnodiging-ouder' => fn () => [new Notifications\Uitnodiging($w['uitnodiging']), $ouder],
-            'uitnodiging-eigenaar' => fn () => [new Notifications\Uitnodiging($w['uitnodigingEigenaar']), $eigenaar],
+            'uitnodiging-ouder' => fn () => [new Notifications\Uitnodiging($w['uitnodiging'], $w['uitnodiging']->linkToken), $ouder],
+            'uitnodiging-eigenaar' => fn () => [new Notifications\Uitnodiging($w['uitnodigingEigenaar'], $w['uitnodigingEigenaar']->linkToken), $eigenaar],
             'inschrijving-ontvangen' => fn () => [new Notifications\InschrijvingOntvangen([$w['inschrijving']], $w['order'], true), $ouder],
             'inschrijving-goedgekeurd' => fn () => [new Notifications\InschrijvingGoedgekeurd($w['speler'], $w['rekening']), $ouder],
             'inschrijving-geannuleerd-ouder' => fn () => [new Notifications\InschrijvingGeannuleerd($w['inschrijving'], false), $ouder],
@@ -246,6 +246,10 @@ class PreviewMails extends Command
             // wachtwoord vergeten is de eerste mail die een schooleigenaar ziet.
             'wachtwoord-vergeten' => fn () => [new ResetPassword('voorbeeld-token'), $ouder],
             'wachtwoord-eigenaar' => fn () => [new ResetPassword('voorbeeld-token'), $eigenaar],
+            'nieuw-emailadres' => fn () => [new Notifications\NieuwEmailadres($ouder, 'anna.nieuw@voorbeeld.nl'), $ouder],
+            'account-wachtwoord-gewijzigd' => fn () => [new Notifications\BeveiligingGewijzigd($ouder, Notifications\BeveiligingGewijzigd::WACHTWOORD), $ouder],
+            'account-email-wijzigt' => fn () => [new Notifications\BeveiligingGewijzigd($ouder, Notifications\BeveiligingGewijzigd::EMAIL), $ouder],
+            'account-tweestaps-uit' => fn () => [new Notifications\BeveiligingGewijzigd($eigenaar, Notifications\BeveiligingGewijzigd::TWEESTAPS_UIT), $eigenaar],
             'email-bevestigen' => fn () => [new VerifyEmail, $ouder],
         ];
     }

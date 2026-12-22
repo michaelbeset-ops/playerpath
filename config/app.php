@@ -61,6 +61,11 @@ return [
      */
     'domain' => env('APP_DOMAIN'),
 
+    // Extra adressen waarop de app mag antwoorden, met komma's ertussen. Het
+    // adres uit APP_URL en alles onder APP_DOMAIN horen er vanzelf bij. Zie
+    // Support\Security\TrustedHosts.
+    'trusted_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('APP_TRUSTED_HOSTS', ''))))),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

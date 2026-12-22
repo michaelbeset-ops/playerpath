@@ -4,8 +4,8 @@ import SettingsCard from '@/components/SettingsCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { TransitionRoot } from '@headlessui/vue';
-import { Head, useForm } from '@inertiajs/vue3';
-import { Check, KeyRound } from 'lucide-vue-next';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Check, ChevronRight, KeyRound, LogOut, Smartphone } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 import { Button } from '@/components/ui/button';
@@ -13,15 +13,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { type BreadcrumbItem } from '@/types';
 
-interface Props {
-    className?: string;
-}
-
-defineProps<Props>();
+defineProps<{ twoFactorEnabled: boolean }>();
 
 const breadcrumbItems: BreadcrumbItem[] = [
     { title: 'Instellingen', href: '/settings/profile' },
-    { title: 'Wachtwoord', href: '/settings/password' },
+    { title: 'Beveiliging', href: '/settings/password' },
 ];
 
 const passwordInput = ref<HTMLInputElement>();
@@ -54,11 +50,18 @@ const updatePassword = () => {
         },
     });
 };
+
+const apparaten = useForm({ sessions_password: '' });
+const logUit = () =>
+    apparaten.post(route('sessions.destroy'), {
+        preserveScroll: true,
+        onFinish: () => apparaten.reset(),
+    });
 </script>
 
 <template>
     <AppLayout :breadcrumbs="breadcrumbItems">
-        <Head title="Wachtwoord wijzigen" />
+        <Head title="Beveiliging" />
 
         <SettingsLayout>
             <SettingsCard title="Wachtwoord wijzigen" description="Kies een lang wachtwoord dat je nergens anders gebruikt." :icon="KeyRound">
@@ -79,6 +82,7 @@ const updatePassword = () => {
                     <div class="grid gap-2">
                         <Label for="password">Nieuw wachtwoord</Label>
                         <Input id="password" ref="passwordInput" v-model="form.password" type="password" class="h-11" autocomplete="new-password" />
+                        <p class="text-xs text-muted-foreground">Minstens 10 tekens, met letters en cijfers.</p>
                         <InputError :message="form.errors.password" />
                     </div>
 
@@ -110,6 +114,43 @@ const updatePassword = () => {
                             </p>
                         </TransitionRoot>
                     </div>
+                </form>
+            </SettingsCard>
+
+            <SettingsCard
+                title="Tweestapsverificatie"
+                description="Naast je wachtwoord een code uit een app op je telefoon. Wie je wachtwoord kent, komt er dan nog niet in."
+                :icon="Smartphone"
+            >
+                <Link
+                    :href="route('two-factor.show')"
+                    class="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-4 py-2 text-sm font-medium transition hover:border-primary"
+                >
+                    <span :class="twoFactorEnabled ? 'text-primary' : ''">{{ twoFactorEnabled ? 'Staat aan' : 'Staat uit, nu aanzetten' }}</span>
+                    <ChevronRight class="size-4 shrink-0 text-muted-foreground" />
+                </Link>
+            </SettingsCard>
+
+            <SettingsCard
+                title="Andere apparaten uitloggen"
+                description="Telefoon kwijt, of ergens ingelogd gebleven? Hier blijf je ingelogd, overal anders niet."
+                :icon="LogOut"
+            >
+                <form class="space-y-4" @submit.prevent="logUit">
+                    <div class="grid gap-2">
+                        <Label for="sessions_password">Je wachtwoord</Label>
+                        <Input
+                            id="sessions_password"
+                            v-model="apparaten.sessions_password"
+                            type="password"
+                            class="h-11"
+                            autocomplete="current-password"
+                        />
+                        <InputError :message="apparaten.errors.sessions_password" />
+                    </div>
+                    <Button variant="outline" class="h-11 px-5" :disabled="apparaten.processing || !apparaten.sessions_password">
+                        Overal anders uitloggen
+                    </Button>
                 </form>
             </SettingsCard>
         </SettingsLayout>

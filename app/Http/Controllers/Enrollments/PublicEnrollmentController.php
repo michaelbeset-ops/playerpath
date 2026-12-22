@@ -22,6 +22,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -135,14 +136,13 @@ class PublicEnrollmentController extends Controller
                 'guardian_email' => [Rule::requiredIf($ouder === null), 'nullable', 'email', 'max:255'],
                 'guardian_phone' => ['nullable', 'string', 'max:40'],
                 'relationship' => ['nullable', 'string', 'max:50'],
-                'password' => [Rule::requiredIf($ouder === null), 'nullable', 'string', 'min:8', 'max:200'],
+                'password' => [Rule::requiredIf($ouder === null), 'nullable', 'string', Password::defaults(), 'max:200'],
                 'consents' => ['nullable', 'array'],
                 'consents.*' => ['string', Rule::in(array_keys(ConsentDocument::SOORTEN))],
                 'payment_method' => [Rule::requiredIf($methoden !== []), 'nullable', Rule::in($methoden)],
                 'code' => ['nullable', 'string', 'max:40'],
                 'note' => ['nullable', 'string', 'max:2000'],
             ], [
-                'password.min' => 'Kies een wachtwoord van minstens 8 tekens.',
                 ...self::kindMeldingen(),
             ], [
                 'guardian_name' => 'Je naam',

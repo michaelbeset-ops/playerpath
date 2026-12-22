@@ -26,7 +26,7 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700,800" rel="stylesheet" />
 
-        @routes
+        @routes(nonce: \Illuminate\Support\Facades\Vite::cspNonce())
         @vite(['resources/js/app.ts'])
 
         {{-- De merkkleur van de school, vóór het eerste beeld. Staat dit in
@@ -57,7 +57,7 @@
              anders zie je bij het openen van de app een fractie van een seconde
              de verkeerde balk staan en springt de pagina daarna. De klasse is
              het enige wat dit blokje doet; useAppMode.ts leest hem terug. --}}
-        <script>
+        <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
             (function () {
                 var q = function (m) { return window.matchMedia && window.matchMedia(m).matches; };
                 if (q('(display-mode: standalone)') || q('(display-mode: minimal-ui)') || q('(display-mode: fullscreen)') || window.navigator.standalone === true) {

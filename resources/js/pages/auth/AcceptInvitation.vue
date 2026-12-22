@@ -93,6 +93,7 @@ const opslaan = () => form.post('/uitnodiging/' + props.token, { onFinish: () =>
                     autofocus
                     class="h-11 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus:border-primary sm:text-sm"
                 />
+                <p class="text-xs text-muted-foreground">Minstens 10 tekens, met letters en cijfers.</p>
                 <InputError :message="form.errors.password" />
             </div>
 
