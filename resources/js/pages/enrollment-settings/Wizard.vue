@@ -31,6 +31,8 @@ interface Stap {
     key: string;
     title: string;
     hint: string;
+    /** Vervalt voor deze school (de kaartkeuze zonder de uitbreiding Spelerskaarten). */
+    available?: boolean;
 }
 
 interface Toestemming {
@@ -70,6 +72,12 @@ const props = defineProps<{
 
 const huidige = computed(() => props.steps[props.step - 1]);
 const laatste = computed(() => props.step === props.steps.length);
+
+// Alleen de stappen die voor deze school gelden; het nummer blijft het adres.
+const zichtbareStappen = computed(() => props.steps.filter((s) => s.available !== false));
+// Terug slaat een vervallen stap over: stap 8 bestaat niet zonder spelerskaarten.
+const vorigeStap = computed(() => [...zichtbareStappen.value].reverse().find((s) => s.number < props.step)?.number ?? 1);
+const positie = computed(() => Math.max(1, zichtbareStappen.value.findIndex((s) => s.number === props.step) + 1));
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inschrijven en betalen', href: '/instellingen/inschrijven' },
@@ -379,9 +387,9 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
         <div class="mx-auto w-full p-4 pb-28" :class="step === 2 ? 'max-w-5xl' : step === 8 ? 'max-w-3xl' : 'max-w-2xl'">
             <!-- Waar je bent. Zes bolletjes, de huidige groen, gedane met een vinkje. -->
             <div class="flex items-center justify-between gap-2">
-                <p class="text-sm text-muted-foreground">Stap {{ step }} van {{ steps.length }}</p>
+                <p class="text-sm text-muted-foreground">Stap {{ positie }} van {{ zichtbareStappen.length }}</p>
                 <ol class="hidden items-center gap-1.5 sm:flex">
-                    <li v-for="stap in steps" :key="stap.key">
+                    <li v-for="(stap, i) in zichtbareStappen" :key="stap.key">
                         <Link
                             :href="'/instellingen/inschrijven/stap/' + stap.number"
                             class="flex size-7 items-center justify-center rounded-full text-xs font-semibold transition"
@@ -392,11 +400,11 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
                                       ? 'bg-primary/15 text-primary'
                                       : 'bg-secondary text-muted-foreground'
                             "
-                            :aria-label="'Stap ' + stap.number + ': ' + stap.title"
+                            :aria-label="'Stap ' + (i + 1) + ': ' + stap.title"
                             :aria-current="stap.number === step ? 'step' : undefined"
                         >
                             <Check v-if="stap.number < step || (completed && stap.number !== step)" class="size-3.5" />
-                            <template v-else>{{ stap.number }}</template>
+                            <template v-else>{{ i + 1 }}</template>
                         </Link>
                     </li>
                 </ol>
@@ -405,7 +413,10 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
                      tikvlakken van 44 pixels passen niet naast elkaar op 375, en
                      de teller ernaast zegt al waar je bent. -->
                 <div class="h-1.5 w-24 overflow-hidden rounded-full bg-secondary sm:hidden">
-                    <div class="h-full rounded-full bg-primary transition-all" :style="{ width: (step / steps.length) * 100 + '%' }"></div>
+                    <div
+                        class="h-full rounded-full bg-primary transition-all"
+                        :style="{ width: (positie / zichtbareStappen.length) * 100 + '%' }"
+                    ></div>
                 </div>
             </div>
 
@@ -450,11 +461,7 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
                             {{ schoolProfile.domain ? 'https://' + f.slug + '.' + schoolProfile.domain : '/inschrijven/' + f.slug }}
                         </p>
                         <InputError class="mt-2" :message="form.errors.slug" />
-                        <p
-                            v-if="slugGewijzigd"
-                            class="mt-2 rounded-lg border border-border bg-muted/50 p-3 text-xs text-foreground"
-                            role="status"
-                        >
+                        <p v-if="slugGewijzigd" class="mt-2 rounded-lg border border-border bg-muted/50 p-3 text-xs text-foreground" role="status">
                             Het oude adres (/inschrijven/{{ schoolProfile.slug }}) blijft werken: oude links sturen automatisch door naar het nieuwe
                             adres. Pas de link op je website wel aan als het kan; dan komen ouders er meteen.
                         </p>
@@ -1351,7 +1358,7 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
             <div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 p-4">
                 <Link
                     v-if="step > 1"
-                    :href="'/instellingen/inschrijven/stap/' + (step - 1)"
+                    :href="'/instellingen/inschrijven/stap/' + vorigeStap"
                     class="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-medium transition hover:border-primary"
                 >
                     <ArrowLeft class="size-4" />

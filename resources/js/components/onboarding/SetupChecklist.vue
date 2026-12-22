@@ -11,8 +11,8 @@ import { computed, ref } from 'vue';
  *
  * 1. **Je ziet hoe ver je bent** - "3 van 8", plus een balk. Zonder dat is een
  *    lijst van acht dingen een muur.
- * 2. **Het eerste rapport is gemarkeerd.** Dat is het moment waarop een lege
- *    kaart een spelerskaart wordt; de rest is administratie eromheen.
+ * 2. **Het aanbod online is gemarkeerd.** Vanaf dan schrijven ouders zich
+ *    zelf in en betalen ze in de app; zie App\Support\Dashboard\SetupChecklist.
  * 3. **Af is af.** Eén felicitatie, dan voorgoed weg. Een lijst die blijft
  *    hangen nadat je klaar bent, leer je negeren.
  * 4. **Wegklikken mag**, en de melding zegt waar je hem terugvindt. Anders is
@@ -66,7 +66,7 @@ const afronden = () => {
                 <PartyPopper class="mx-auto size-7 text-primary" />
                 <p class="mt-2 text-lg font-semibold">Je school draait</p>
                 <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-                    Alle stappen zijn gedaan. Vanaf nu zien je trainers hun rooster en je ouders de kaart van hun kind.
+                    Alle stappen zijn gedaan. Vanaf nu zien je trainers hun rooster, en schrijven ouders zich zelf in en betalen ze in de app.
                 </p>
                 <button
                     type="button"

@@ -12,13 +12,14 @@ import ReportPrompt, { type Herinnering } from '@/components/dashboard/ReportPro
 import TrainingsWidget from '@/components/dashboard/TrainingsWidget.vue';
 import SetupChecklist from '@/components/onboarding/SetupChecklist.vue';
 import WelcomeNote from '@/components/onboarding/WelcomeNote.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { useGrading } from '@/lib/grade';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import type { FamilyAanbod, FamilyBericht, FamilyKind, FamilyTraining } from '@/types/family';
 import type { SpelerDashboardData } from '@/types/player-dashboard';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { CalendarDays, CalendarPlus, ClipboardList, Euro, Star, UserPlus, Users } from 'lucide-vue-next';
-import { useGrading } from '@/lib/grade';
+import { CalendarDays, CalendarPlus, CheckSquare, ClipboardList, Euro, Star, UserPlus, Users } from 'lucide-vue-next';
 import { computed, defineAsyncComponent } from 'vue';
 
 // Elke rol ziet één van deze drie, nooit meer. Apart laden scheelt een ouder
@@ -101,6 +102,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Dashboard', href: '/dashboard' 
 
 // De inzetkaart: na de training inzet geven in plaats van een rapport.
 const { inzet: inzetKaart } = useGrading();
+
+// Rapporten en inzet horen bij de uitbreiding Spelerskaarten. Zonder die
+// uitbreiding is de eerste knop het afvinken van wie er was: dat doet elke
+// school na elke training, en /reports bestaat dan niet.
+const { ontwikkeling } = useFeatures();
 </script>
 
 <template>
@@ -152,11 +158,20 @@ const { inzet: inzetKaart } = useGrading();
                      cijfers een half scherm naar beneden. -->
                         <div class="order-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:order-1">
                             <Link
+                                v-if="ontwikkeling"
                                 :href="inzetKaart ? '/trainings/mijn' : '/reports'"
                                 class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 sm:justify-start sm:px-4"
                             >
                                 <ClipboardList class="size-4" />
                                 {{ inzetKaart ? 'Inzet geven' : 'Rapport invullen' }}
+                            </Link>
+                            <Link
+                                v-else
+                                :href="isTrainerOnly ? '/trainings/mijn' : '/trainings'"
+                                class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 sm:justify-start sm:px-4"
+                            >
+                                <CheckSquare class="size-4" />
+                                Aanwezigheid
                             </Link>
 
                             <!-- Voor wie zelf voor de groep staat: waar moet ik zijn.
@@ -232,7 +247,9 @@ const { inzet: inzetKaart } = useGrading();
                                 <KpiWidget
                                     v-if="widgets?.kpi_rating"
                                     :label="kleuren ? 'Gemiddelde kleur' : 'Gemiddelde rating'"
-                                    :value="kleuren ? (niveauVoor(widgets.kpi_rating.value as number | null)?.label ?? null) : widgets.kpi_rating.value"
+                                    :value="
+                                        kleuren ? (niveauVoor(widgets.kpi_rating.value as number | null)?.label ?? null) : widgets.kpi_rating.value
+                                    "
                                     :change="kleuren ? null : widgets.kpi_rating.change"
                                     :unit="widgets.kpi_rating.unit"
                                     :hint="widgets.kpi_rating.hint"

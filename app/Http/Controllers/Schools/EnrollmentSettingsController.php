@@ -49,7 +49,7 @@ class EnrollmentSettingsController extends Controller
      */
     public const SUPPORT_PHONE = '06 43 43 00 03';
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         abort_unless($request->user()->isEigenaar(), 403);
 
@@ -74,11 +74,11 @@ class EnrollmentSettingsController extends Controller
             'settings' => $this->presenteer($instellingen),
             'consents' => ConsentDocument::allForSchool(),
             'development' => Features::enabledFor($school, Feature::Ontwikkeling),
-            'steps' => $this->stappen(),
+            'steps' => $this->stappen($school),
         ]);
     }
 
-    public function edit(Request $request, int $stap): Response
+    public function edit(Request $request, int $stap): Response|RedirectResponse
     {
         abort_unless($request->user()->isEigenaar(), 403);
         abort_unless($stap >= 1 && $stap <= count(EnrollmentSettings::STAPPEN), 404);
@@ -86,9 +86,18 @@ class EnrollmentSettingsController extends Controller
         $school = $request->user()->school;
         $instellingen = EnrollmentSettings::for($school);
 
+        // Zonder de uitbreiding Spelerskaarten valt er geen kaart te kiezen.
+        // Een oude link of het menu-item dat hier hervat, gaat door naar wat
+        // erna komt.
+        if (! $this->stapGeldt($school, $stap)) {
+            return $instellingen->isCompleted()
+                ? redirect()->route('enrollment-settings.index')
+                : redirect()->route('enrollment-settings.edit', ['stap' => $this->volgendeStap($school, $stap)]);
+        }
+
         return Inertia::render('enrollment-settings/Wizard', [
             'step' => $stap,
-            'steps' => $this->stappen(),
+            'steps' => $this->stappen($school),
             'completed' => $instellingen->isCompleted(),
             'settings' => $this->presenteer($instellingen),
             'consents' => ConsentDocument::allForSchool(),
@@ -143,7 +152,8 @@ class EnrollmentSettingsController extends Controller
 
         // De spelerskaart sla je niet over: dat is een keuze die de school zelf
         // maakt, niet een standaard die stilletjes voor haar wordt gekozen.
-        if (EnrollmentSettings::STAPPEN[$stap - 1] === 'kaart') {
+        // Tenzij de school geen spelerskaarten heeft: dan is er niets te kiezen.
+        if (EnrollmentSettings::STAPPEN[$stap - 1] === 'kaart' && $this->stapGeldt($request->user()->school, $stap)) {
             return back()->withErrors(['card_mode' => 'Kies een van de twee spelerskaarten.']);
         }
 
@@ -509,7 +519,7 @@ class EnrollmentSettingsController extends Controller
     }
 
     /** @return list<array{number: int, key: string, title: string, hint: string}> */
-    protected function stappen(): array
+    protected function stappen(School $school): array
     {
         $titels = [
             'school' => ['Je school', 'Naam, logo, je kleur en waar je traint'],
@@ -529,7 +539,36 @@ class EnrollmentSettingsController extends Controller
             'key' => $key,
             'title' => $titels[$key][0],
             'hint' => $titels[$key][1],
+            // De kaartkeuze bestaat alleen met de uitbreiding Spelerskaarten.
+            // Het nummer blijft gelijk (het is het adres van de stap); het
+            // scherm laat een vervallen stap weg en telt hem niet mee.
+            'available' => $this->stapGeldt($school, $i + 1),
         ])->all();
+    }
+
+    /**
+     * Hoort deze stap bij deze school?
+     *
+     * Alleen de spelerskaart kan vervallen: die is de uitbreiding
+     * Spelerskaarten, en een school met alleen de basis kiest geen kaart die
+     * ze niet heeft.
+     */
+    protected function stapGeldt(School $school, int $stap): bool
+    {
+        return EnrollmentSettings::STAPPEN[$stap - 1] !== 'kaart'
+            || Features::enabledFor($school, Feature::Ontwikkeling);
+    }
+
+    /** De eerstvolgende stap die voor deze school geldt. */
+    protected function volgendeStap(School $school, int $stap): int
+    {
+        $volgende = $stap + 1;
+
+        while ($volgende < count(EnrollmentSettings::STAPPEN) && ! $this->stapGeldt($school, $volgende)) {
+            $volgende++;
+        }
+
+        return $volgende;
     }
 
     /**
@@ -568,7 +607,7 @@ class EnrollmentSettingsController extends Controller
         }
 
         if (! $klaar) {
-            return redirect()->route('enrollment-settings.edit', ['stap' => $stap + 1]);
+            return redirect()->route('enrollment-settings.edit', ['stap' => $this->volgendeStap($school, $stap)]);
         }
 
         return redirect()->route('enrollment-settings.index')->with('status', 'Opgeslagen.');

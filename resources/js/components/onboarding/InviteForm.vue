@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { router, useForm } from '@inertiajs/vue3';
 import { ChevronDown, LoaderCircle, Mail, RotateCcw, Send, Trash2, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
@@ -113,6 +114,9 @@ const heeftOnverstuurd = computed(() => form.recipients.trim() !== '' || email.v
 defineExpose({ heeftOnverstuurd });
 
 const isOuder = computed(() => props.role === 'ouder');
+
+// De kaart noemen we alleen als de school de uitbreiding Spelerskaarten heeft.
+const { ontwikkeling } = useFeatures();
 const isSpeler = computed(() => props.role === 'speler');
 </script>
 
@@ -121,10 +125,13 @@ const isSpeler = computed(() => props.role === 'speler');
         <p class="font-medium">{{ title ?? (isOuder ? 'Ouders uitnodigen' : 'Trainers uitnodigen') }}</p>
         <p class="mt-1 text-sm text-muted-foreground">
             <template v-if="isOuder">
-                Ze krijgen een e-mail met jouw naam en logo erboven, en zien na activatie meteen de kaart van hun kind.
+                Ze krijgen een e-mail met jouw naam en logo erboven, en zien na activatie meteen de trainingen van hun kind{{
+                    ontwikkeling ? ' en zijn spelerskaart' : ''
+                }}.
             </template>
             <template v-else-if="isSpeler">
-                De speler krijgt een e-mail met jouw naam en logo erboven, kiest zelf een wachtwoord en ziet daarna zijn eigen kaart.
+                De speler krijgt een e-mail met jouw naam en logo erboven, kiest zelf een wachtwoord en ziet daarna zijn eigen
+                {{ ontwikkeling ? 'kaart' : 'trainingen' }}.
             </template>
             <template v-else>
                 Ze krijgen een e-mail met jouw naam en logo erboven, en kiezen zelf een wachtwoord. Jij hoeft er geen te bedenken.

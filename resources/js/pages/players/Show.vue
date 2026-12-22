@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import GradeChip from '@/components/GradeChip.vue';
-import GradePicker from '@/components/GradePicker.vue';
-import { kleurVan, useGrading } from '@/lib/grade';
 import Avatar from '@/components/Avatar.vue';
 import GoalList, { type Doel } from '@/components/GoalList.vue';
+import GradeChip from '@/components/GradeChip.vue';
+import GradePicker from '@/components/GradePicker.vue';
 import InputError from '@/components/InputError.vue';
 import InviteForm, { type Uitnodiging } from '@/components/onboarding/InviteForm.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useFeatures } from '@/composables/useFeatures';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { kleurVan, useGrading } from '@/lib/grade';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Award, Check, ClipboardList, FileDown, IdCard, Pencil, Plus, Target, Trash2, UserPlus, X } from 'lucide-vue-next';
@@ -178,6 +179,11 @@ const verwijderen = () => {
 
 // Kleuren of cijfers. In kleuren is een streefdoel een kleur en de balk vier stappen.
 const { kleuren, niveaus, niveauVoor, inzet } = useGrading();
+
+// Cijfers, doelen, mijlpalen, rapporten en de kaart horen bij de uitbreiding
+// Spelerskaarten. Zonder die uitbreiding is dit een klantenkaart: groepen,
+// ouders, inlog en wat de speler afneemt.
+const { ontwikkeling } = useFeatures();
 const kleurStappen = (rating: number | null) => (niveaus.value.findIndex((n) => n.key === niveauVoor(rating)?.key) + 1) * 25 + '%';
 const streefScore = computed<number | null>({
     get: () => parseFloat(String(doelForm.target).replace(',', '.')) || null,
@@ -190,7 +196,6 @@ const streefScore = computed<number | null>({
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto w-full max-w-4xl p-4">
-
             <!-- Kop met acties -->
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="flex min-w-0 items-center gap-4">
@@ -211,6 +216,7 @@ const streefScore = computed<number | null>({
 
                 <div class="flex flex-wrap items-center gap-2">
                     <Link
+                        v-if="ontwikkeling"
                         :href="'/players/' + player.id + '/card'"
                         class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium shadow-sm transition hover:border-primary"
                     >
@@ -219,7 +225,7 @@ const streefScore = computed<number | null>({
                     </Link>
 
                     <Link
-                        v-if="can.report && !inzet"
+                        v-if="ontwikkeling && can.report && !inzet"
                         :href="'/players/' + player.id + '/reports/create'"
                         class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
                     >
@@ -238,9 +244,9 @@ const streefScore = computed<number | null>({
                 </div>
             </div>
 
-            <div class="mt-6 grid gap-4 lg:grid-cols-2">
+            <div class="mt-6 grid gap-4" :class="{ 'lg:grid-cols-2': ontwikkeling }">
                 <!-- Cijfers -->
-                <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                <div v-if="ontwikkeling" class="rounded-xl border border-border bg-card p-5 shadow-sm">
                     <div class="flex items-baseline justify-between">
                         <p class="font-medium">Huidige cijfers</p>
                         <GradeChip :rating="player.overall_rating" size="lg">
@@ -310,7 +316,7 @@ const streefScore = computed<number | null>({
             </div>
 
             <!-- Doelen: waar werkt deze speler naartoe (niet bij de inzetkaart) -->
-            <div v-if="!inzet" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div v-if="ontwikkeling && !inzet" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <p class="font-medium">Ontwikkelingsdoelen</p>
@@ -397,7 +403,11 @@ const streefScore = computed<number | null>({
 
                     <div class="flex items-center gap-3">
                         <Button type="submit" :disabled="doelForm.processing || !doelForm.due_on">Doel stellen</Button>
-                        <button type="button" class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4" @click="toonDoelFormulier = false">
+                        <button
+                            type="button"
+                            class="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4"
+                            @click="toonDoelFormulier = false"
+                        >
                             Annuleren
                         </button>
                     </div>
@@ -411,7 +421,7 @@ const streefScore = computed<number | null>({
 
             <!-- Eigen mijlpalen: wat de school zelf viert, en wat een trainer
                  met de hand toekent. De standaardmijlpalen staan op de kaart. -->
-            <div v-if="customBadges.length" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div v-if="ontwikkeling && customBadges.length" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
                 <p class="font-medium">Mijlpalen van de school</p>
                 <p class="mt-1 text-xs text-muted-foreground">Toegekend door een trainer; ze komen op de kaart en in de tijdlijn.</p>
 
@@ -465,7 +475,13 @@ const streefScore = computed<number | null>({
                  de ouders ook niet in de gegevens mee. -->
             <div v-if="can.manage" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
                 <p class="font-medium">Ouder koppelen</p>
-                <p class="mt-1 text-xs text-muted-foreground">Gekoppelde ouders zien de spelerskaart en de voortgang van hun kind.</p>
+                <p class="mt-1 text-xs text-muted-foreground">
+                    {{
+                        ontwikkeling
+                            ? 'Gekoppelde ouders zien de trainingen, betalingen en berichten, en de spelerskaart en voortgang van hun kind.'
+                            : 'Gekoppelde ouders zien de trainingen van hun kind, schrijven in, betalen en krijgen je berichten.'
+                    }}
+                </p>
 
                 <div v-if="guardians.length" class="mt-4 space-y-2">
                     <div v-for="ouder in guardians" :key="ouder.id" class="flex items-center gap-3 rounded-lg border border-border p-3">
@@ -546,7 +562,9 @@ const streefScore = computed<number | null>({
             <div v-if="can.manage" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
                 <p class="font-medium">Eigen inlog voor {{ player.first_name }}</p>
                 <p class="mt-1 text-xs text-muted-foreground">
-                    Voor een speler met een eigen e-mailadres. Kan naast een ouder: dan zien ze allebei de kaart en de voortgang.
+                    Voor een speler met een eigen e-mailadres. Kan naast een ouder: dan kijken ze allebei mee{{
+                        ontwikkeling ? ', met de kaart en de voortgang' : ''
+                    }}.
                 </p>
 
                 <p v-if="account && !account.kind" class="mt-3 flex items-center gap-2 rounded-lg border border-border p-3 text-sm">
@@ -554,8 +572,8 @@ const streefScore = computed<number | null>({
                     <span class="min-w-0 truncate">Heeft een eigen account: {{ account.email }}</span>
                 </p>
                 <p v-else-if="account?.kind" class="mt-3 text-sm text-muted-foreground">
-                    {{ player.first_name }} kijkt nu via de kind-link, zonder wachtwoord. Nodig je {{ player.first_name }} uit met een eigen e-mailadres, dan
-                    logt hij voortaan daarmee in.
+                    {{ player.first_name }} kijkt nu via de kind-link, zonder wachtwoord. Nodig je {{ player.first_name }} uit met een eigen
+                    e-mailadres, dan logt hij voortaan daarmee in.
                 </p>
 
                 <InviteForm
@@ -570,7 +588,7 @@ const streefScore = computed<number | null>({
             </div>
 
             <!-- Laatste rapporten (niet bij de inzetkaart) -->
-            <div v-if="!inzet" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div v-if="ontwikkeling && !inzet" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
                 <p class="font-medium">Laatste rapporten</p>
 
                 <div v-if="reports.length" class="mt-3 space-y-2">

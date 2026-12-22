@@ -124,7 +124,23 @@ class ProductionReadinessTest extends TestCase
 
     public function test_de_controle_op_de_omgeving_draait(): void
     {
-        $this->artisan('playerpath:check')->assertSuccessful();
+        // De opslaglink is een stap van de deploy, niet van de repository: op
+        // een verse checkout (en in CI) bestaat hij nog niet. Zet hem hier
+        // even neer, zodat deze test de controle zelf test en niet de machine.
+        $link = public_path('storage');
+        $zelfGemaakt = ! file_exists($link);
+
+        if ($zelfGemaakt) {
+            symlink(storage_path('app/public'), $link);
+        }
+
+        try {
+            $this->artisan('playerpath:check')->assertSuccessful();
+        } finally {
+            if ($zelfGemaakt) {
+                unlink($link);
+            }
+        }
     }
 
     public function test_de_controle_klaagt_over_debug_op_productie(): void

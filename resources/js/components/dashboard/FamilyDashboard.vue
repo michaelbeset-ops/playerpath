@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import Avatar from '@/components/Avatar.vue';
 import AttentionPanel, { type AandachtItem } from '@/components/dashboard/AttentionPanel.vue';
 import GradeChip from '@/components/GradeChip.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { useGrading } from '@/lib/grade';
-import Avatar from '@/components/Avatar.vue';
 import type { FamilyAanbod, FamilyBericht, FamilyKind, FamilyTraining } from '@/types/family';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { ArrowUpRight, CalendarDays, Camera, ChevronRight, IdCard, MapPin, ShoppingBag, TrendingUp, UserCog } from 'lucide-vue-next';
+import { computed } from 'vue';
 
 /**
  * Het dashboard van een ouder, in deze volgorde: binnenkort, mijn kinderen,
@@ -16,13 +18,16 @@ import { ArrowUpRight, CalendarDays, Camera, ChevronRight, IdCard, MapPin, Shopp
  * ongelezen bericht staat bij het belletje. Alles noemt bij welk kind het
  * hoort; twee kinderen is het gewone geval.
  */
-withDefaults(defineProps<{
-    attention?: AandachtItem[];
-    children: FamilyKind[];
-    upcoming: FamilyTraining[];
-    offerings: FamilyAanbod[];
-    messages: FamilyBericht[];
-}>(), { attention: () => [] });
+withDefaults(
+    defineProps<{
+        attention?: AandachtItem[];
+        children: FamilyKind[];
+        upcoming: FamilyTraining[];
+        offerings: FamilyAanbod[];
+        messages: FamilyBericht[];
+    }>(),
+    { attention: () => [] },
+);
 
 const levelRand: Record<string, string> = {
     brons: 'border-level-brons/50',
@@ -33,6 +38,16 @@ const levelRand: Record<string, string> = {
 
 // Kleuren of cijfers: in kleuren geen getal en geen "+3" bij het kind.
 const { kleuren, inzet } = useGrading();
+const { ontwikkeling } = useFeatures();
+
+// Een speler met een eigen inlog komt hier alleen als de school geen
+// spelerskaarten heeft. "Mijn kind" over jezelf slaat nergens op, en zonder
+// kaart staat er verder niets in: dan laten we het blok weg.
+const page = usePage();
+const alleenSpeler = computed(() => {
+    const rollen: string[] = (page.props as { auth?: { roles?: string[] } }).auth?.roles ?? [];
+    return rollen.includes('speler') && !rollen.includes('ouder');
+});
 </script>
 
 <template>
@@ -122,81 +137,105 @@ const { kleuren, inzet } = useGrading();
             </p>
         </section>
 
-        <!-- 2. De kinderen, compact. Eén tik op het kaartje opent de kaart. -->
-        <section v-if="children.length">
+        <!-- 2. De kinderen, compact. Met de uitbreiding Spelerskaarten opent één tik op het kaartje de kaart. -->
+        <section v-if="children.length && !(alleenSpeler && !ontwikkeling)">
             <h2 class="font-semibold">{{ children.length === 1 ? 'Mijn kind' : 'Mijn kinderen' }}</h2>
 
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                <div
-                    v-for="kind in children"
-                    :key="kind.id"
-                    class="rounded-2xl border-2 bg-card p-4 shadow-sm"
-                    :class="levelRand[kind.level] ?? 'border-border'"
-                >
-                    <Link :href="'/players/' + kind.id + '/card'" class="flex min-w-0 items-center gap-3">
-                        <Avatar :name="kind.name" :photo="kind.photo" size="size-12" />
-
-                        <span class="min-w-0 flex-1">
-                            <span class="block font-semibold">{{ kind.first_name }}</span>
-                            <span class="block text-xs text-muted-foreground">{{ kind.position }} · {{ kind.level_label }}</span>
-                        </span>
-
-                        <span class="shrink-0 text-right">
-                            <!-- Inzetkaart: de punten, geen cijfer -->
-                            <span v-if="inzet" class="block leading-none">
-                                <span class="tabular block text-2xl font-bold">{{ kind.xp }}</span>
-                                <span class="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">punten</span>
+                <!-- Zonder de uitbreiding Spelerskaarten is er geen kaart, geen
+                     cijfer en geen voortgang: dan is het kaartje gewoon wie je
+                     kind is, met de weg naar zijn trainingen. -->
+                <template v-if="!ontwikkeling">
+                    <div v-for="kind in children" :key="'kort-' + kind.id" class="rounded-2xl border border-border bg-card p-4 shadow-sm">
+                        <div class="flex min-w-0 items-center gap-3">
+                            <Avatar :name="kind.name" :photo="kind.photo" size="size-12" />
+                            <span class="min-w-0 flex-1">
+                                <span class="block font-semibold">{{ kind.first_name }}</span>
+                                <span class="block text-xs text-muted-foreground">{{ kind.position }}</span>
                             </span>
-                            <GradeChip v-else :rating="kind.overall">
-                                <span class="tabular block text-2xl font-bold leading-none">{{ kind.overall ?? '-' }}</span>
-                            </GradeChip>
-                            <span
-                                v-if="!kleuren && kind.growth !== null && kind.growth !== 0"
-                                class="tabular mt-0.5 flex items-center justify-end gap-0.5 text-xs font-medium"
-                                :class="kind.growth > 0 ? 'text-success' : 'text-muted-foreground'"
-                            >
-                                <TrendingUp v-if="kind.growth > 0" class="size-3" />
-                                {{ kind.growth > 0 ? '+' : '' }}{{ kind.growth }}
-                            </span>
-                        </span>
-                    </Link>
-
-                    <div class="mt-3">
-                        <div class="h-1.5 overflow-hidden rounded-full bg-secondary">
-                            <div class="h-full rounded-full bg-primary transition-all" :style="{ width: kind.xp_progress + '%' }"></div>
                         </div>
-                        <p class="tabular mt-1 text-[11px] text-muted-foreground">
-                            {{ kind.xp }} punten<template v-if="kind.next_level"> · op weg naar {{ kind.next_level }}</template>
-                        </p>
+                        <Link
+                            href="/trainings"
+                            class="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium transition hover:border-primary"
+                        >
+                            <CalendarDays class="size-4" />
+                            Trainingen
+                        </Link>
                     </div>
+                </template>
 
-                    <!-- Blijft staan tot de foto er is: een kaart zonder gezicht is de helft minder waard. -->
-                    <Link
-                        v-if="!kind.photo"
-                        :href="'/players/' + kind.id + '/card#foto'"
-                        class="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary"
+                <template v-else>
+                    <div
+                        v-for="kind in children"
+                        :key="kind.id"
+                        class="rounded-2xl border-2 bg-card p-4 shadow-sm"
+                        :class="levelRand[kind.level] ?? 'border-border'"
                     >
-                        <Camera class="size-4" />
-                        + Foto toevoegen
-                    </Link>
+                        <Link :href="'/players/' + kind.id + '/card'" class="flex min-w-0 items-center gap-3">
+                            <Avatar :name="kind.name" :photo="kind.photo" size="size-12" />
 
-                    <div class="mt-3 flex flex-wrap gap-2">
-                        <Link
-                            :href="'/players/' + kind.id + '/card'"
-                            class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium transition hover:border-primary"
-                        >
-                            <IdCard class="size-4" />
-                            Spelerskaart
+                            <span class="min-w-0 flex-1">
+                                <span class="block font-semibold">{{ kind.first_name }}</span>
+                                <span class="block text-xs text-muted-foreground">{{ kind.position }} · {{ kind.level_label }}</span>
+                            </span>
+
+                            <span class="shrink-0 text-right">
+                                <!-- Inzetkaart: de punten, geen cijfer -->
+                                <span v-if="inzet" class="block leading-none">
+                                    <span class="tabular block text-2xl font-bold">{{ kind.xp }}</span>
+                                    <span class="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">punten</span>
+                                </span>
+                                <GradeChip v-else :rating="kind.overall">
+                                    <span class="tabular block text-2xl font-bold leading-none">{{ kind.overall ?? '-' }}</span>
+                                </GradeChip>
+                                <span
+                                    v-if="!kleuren && kind.growth !== null && kind.growth !== 0"
+                                    class="tabular mt-0.5 flex items-center justify-end gap-0.5 text-xs font-medium"
+                                    :class="kind.growth > 0 ? 'text-success' : 'text-muted-foreground'"
+                                >
+                                    <TrendingUp v-if="kind.growth > 0" class="size-3" />
+                                    {{ kind.growth > 0 ? '+' : '' }}{{ kind.growth }}
+                                </span>
+                            </span>
                         </Link>
+
+                        <div class="mt-3">
+                            <div class="h-1.5 overflow-hidden rounded-full bg-secondary">
+                                <div class="h-full rounded-full bg-primary transition-all" :style="{ width: kind.xp_progress + '%' }"></div>
+                            </div>
+                            <p class="tabular mt-1 text-[11px] text-muted-foreground">
+                                {{ kind.xp }} punten<template v-if="kind.next_level"> · op weg naar {{ kind.next_level }}</template>
+                            </p>
+                        </div>
+
+                        <!-- Blijft staan tot de foto er is: een kaart zonder gezicht is de helft minder waard. -->
                         <Link
-                            :href="'/players/' + kind.id + '/progress'"
-                            class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium transition hover:border-primary"
+                            v-if="!kind.photo"
+                            :href="'/players/' + kind.id + '/card#foto'"
+                            class="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary"
                         >
-                            <ArrowUpRight class="size-4" />
-                            Voortgang
+                            <Camera class="size-4" />
+                            + Foto toevoegen
                         </Link>
+
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <Link
+                                :href="'/players/' + kind.id + '/card'"
+                                class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium transition hover:border-primary"
+                            >
+                                <IdCard class="size-4" />
+                                Spelerskaart
+                            </Link>
+                            <Link
+                                :href="'/players/' + kind.id + '/progress'"
+                                class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium transition hover:border-primary"
+                            >
+                                <ArrowUpRight class="size-4" />
+                                Voortgang
+                            </Link>
+                        </div>
                     </div>
-                </div>
+                </template>
             </div>
         </section>
 

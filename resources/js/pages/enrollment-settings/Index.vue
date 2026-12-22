@@ -23,6 +23,8 @@ interface Stap {
     key: string;
     title: string;
     hint: string;
+    /** Vervalt voor deze school (de kaartkeuze zonder de uitbreiding Spelerskaarten). */
+    available?: boolean;
 }
 
 const props = defineProps<{
@@ -57,8 +59,7 @@ const veldStand: Record<string, string> = { off: 'niet gevraagd', optional: 'opt
 const veldNaam: Record<string, string> = { kledingmaat: 'Kledingmaat', positie: 'Positie', niveau: 'Niveau', medisch: 'Medisch' };
 
 /** "a, b en c" - een opsomming zoals je hem zou uitspreken. */
-const opsomming = (delen: string[]) =>
-    delen.length <= 1 ? (delen[0] ?? '') : delen.slice(0, -1).join(', ') + ' en ' + delen[delen.length - 1];
+const opsomming = (delen: string[]) => (delen.length <= 1 ? (delen[0] ?? '') : delen.slice(0, -1).join(', ') + ' en ' + delen[delen.length - 1]);
 
 const betaalvormen = computed(() => (s.default_payment.types as string[]).map((t) => betaalvormNaam[t]).filter(Boolean));
 const momenten = computed(() => (s.enrollment.moments as string[]).map((m) => momentNaam[m]).filter(Boolean));
@@ -104,12 +105,15 @@ const verhaal = computed<string[]>(() => {
     const extra: string[] = [];
     if (s.registration_fee.enabled) extra.push(`${s.registration_fee.formatted} inschrijfgeld`);
     if (s.kit.enabled) extra.push(`${s.kit.formatted} voor het kledingpakket`);
-    if (extra.length) regels.push(`Bij de eerste inschrijving komt er eenmalig ${opsomming(extra)} bij. Dat staat op het formulier en op de rekening.`);
+    if (extra.length)
+        regels.push(`Bij de eerste inschrijving komt er eenmalig ${opsomming(extra)} bij. Dat staat op het formulier en op de rekening.`);
 
     regels.push(
         `Annuleren is kosteloos tot ${s.cancellation.free_until_days} dagen voor de start; daarna houd je ${s.cancellation.retain_percent}% in. ` +
             `Bij ziekte geldt ${afwezigheid[s.absence]}. ` +
-            (s.auto_renew_block ? 'Een blok loopt na afloop door. ' : 'Een blok stopt na afloop; de ouder krijgt vooraf een uitnodiging om opnieuw in te schrijven. ') +
+            (s.auto_renew_block
+                ? 'Een blok loopt na afloop door. '
+                : 'Een blok stopt na afloop; de ouder krijgt vooraf een uitnodiging om opnieuw in te schrijven. ') +
             `De opzegtermijn voor een abonnement is ${s.notice_months} ${s.notice_months === 1 ? 'maand' : 'maanden'}.`,
     );
 
@@ -201,7 +205,6 @@ const samenvatting = computed<Record<string, string[]>>(() => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto w-full max-w-2xl p-4">
-
             <div class="flex items-start gap-3">
                 <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Settings2 class="size-5" />
@@ -272,13 +275,13 @@ const samenvatting = computed<Record<string, string[]>>(() => {
 
             <div class="mt-3 space-y-3">
                 <Link
-                    v-for="stap in steps"
+                    v-for="(stap, i) in steps.filter((s) => s.available !== false)"
                     :key="stap.key"
                     :href="'/instellingen/inschrijven/stap/' + stap.number"
                     class="flex items-start gap-3 rounded-xl border border-border bg-card p-4 shadow-sm transition hover:border-primary"
                 >
                     <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
-                        {{ stap.number }}
+                        {{ i + 1 }}
                     </span>
                     <span class="min-w-0 flex-1">
                         <span class="block font-medium">{{ stap.title }}</span>

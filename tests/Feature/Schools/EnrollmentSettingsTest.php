@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Features\Features;
 use App\Support\Onboarding\OnboardingState;
+use App\Support\Rating\RatingSettings;
 use App\Support\Tenancy\Tenancy;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -143,7 +144,7 @@ class EnrollmentSettingsTest extends TestCase
             'invitation_days' => 5,
             'fields' => ['kledingmaat' => 'required', 'positie' => 'required', 'niveau' => 'off', 'medisch' => 'optional'],
             'consents' => $this->toestemmingen(['avg' => true, 'beeldrecht' => true, 'gedragsregels' => false, 'medisch' => false]),
-            'development' => false,
+            'development' => true,
         ])->assertRedirect('/instellingen/inschrijven/stap/8');
 
         // Stap acht: de spelerskaart. Stap negen: groepen. Stap tien: trainers
@@ -154,7 +155,7 @@ class EnrollmentSettingsTest extends TestCase
         $this->actingAs($this->eigenaar)->patch('/instellingen/inschrijven/stap/8', ['card_mode' => 'inzet'])
             ->assertRedirect('/instellingen/inschrijven/stap/9');
 
-        $this->assertSame('inzet', \App\Support\Rating\RatingSettings::for($this->school->refresh())->cardMode());
+        $this->assertSame('inzet', RatingSettings::for($this->school->refresh())->cardMode());
 
         $this->actingAs($this->eigenaar)->patch('/instellingen/inschrijven/stap/9', [
             // Het formulier begint met een lege regel; wie die laat staan
@@ -185,7 +186,7 @@ class EnrollmentSettingsTest extends TestCase
         $this->assertSame(['free_until_days' => 7, 'retain_percent' => 25], $instellingen->get('cancellation'));
 
         // De ontwikkelingslaag is een functie van de school, geen losse instelling.
-        $this->assertFalse(Features::enabledFor($this->school, Feature::Ontwikkeling));
+        $this->assertTrue(Features::enabledFor($this->school, Feature::Ontwikkeling));
 
         // Toestemmingen staan in hun eigen tabel, met een versie.
         $this->assertSame(4, ConsentDocument::count());
@@ -331,6 +332,34 @@ class EnrollmentSettingsTest extends TestCase
                 ->where('checklist.steps.4.key', 'training')
                 // Stap 2 is gedaan, dus de schoolgegevens tellen als gedaan.
                 ->where('checklist.steps.0.done', true)
+            );
+    }
+
+    /**
+     * Zonder de uitbreiding Spelerskaarten valt er geen kaart te kiezen: de
+     * wizard slaat die stap over, telt hem niet mee en laat hem ook niet
+     * overslaan-met-foutmelding.
+     */
+    public function test_zonder_spelerskaarten_slaat_de_wizard_de_kaartstap_over(): void
+    {
+        $this->school->update(['features' => [Feature::Ontwikkeling->value => false]]);
+
+        $this->actingAs($this->eigenaar)->post('/instellingen/inschrijven/stap/7/overslaan')
+            ->assertRedirect('/instellingen/inschrijven/stap/9');
+
+        $this->actingAs($this->eigenaar)->get('/instellingen/inschrijven/stap/8')
+            ->assertRedirect('/instellingen/inschrijven/stap/9');
+
+        $this->actingAs($this->eigenaar)->post('/instellingen/inschrijven/stap/8/overslaan')
+            ->assertRedirect('/instellingen/inschrijven/stap/9');
+
+        $this->actingAs($this->eigenaar)->get('/instellingen/inschrijven/stap/9')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('step', 9)
+                ->where('steps.7.key', 'kaart')
+                ->where('steps.7.available', false)
+                ->where('steps.8.available', true)
             );
     }
 
