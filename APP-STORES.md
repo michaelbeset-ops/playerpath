@@ -110,9 +110,18 @@ Zet beide in het inzendformulier. Zonder werkend account wordt de app
 geweigerd.
 
 **Schermafbeeldingen:** de app werkt ook op de iPad (de kind-link gaat vaak
-naar een tablet), dus Apple vraagt er voor iPhone én iPad. Maak ze in de
-TestFlight-versie: dashboard, spelerskaart, rapport invullen, agenda,
-voortgang. Gebruik de demoschool, nooit een echt kind.
+naar een tablet), dus Apple vraagt er voor iPhone én iPad: 3 tot 10 per
+formaat, **iPhone 1320 × 2868** en **iPad 2064 × 2752**. Gebruik de
+demoschool, nooit een echt kind. Zo maak je ze op je pc:
+
+1. Chrome, inloggen met het demo-eigenaaraccount.
+2. F12 → apparaatweergave → *Dimensions* "Edit…" → *Add custom device*:
+   iPhone 440 × 956 met device pixel ratio 3; iPad 1032 × 1376 met ratio 2.
+   Type Mobile.
+3. Ctrl+Shift+P → "Capture screenshot". Dat geeft precies het juiste formaat.
+
+Goede schermen: de spelerskaart, het dashboard, rapport invullen, voortgang,
+agenda, het gezinsdashboard van een ouder.
 
 **App Privacy (vragenlijst):** gegevens die aan de gebruiker gekoppeld zijn,
 voor de werking van de app, niet voor tracking:
@@ -128,6 +137,49 @@ Geen tracking, geen advertenties, gegevens worden niet verkocht.
 
 **Categorie:** Sport. **Leeftijd:** 4+. Niet de categorie *Kids* kiezen: de app
 is voor scholen en ouders, en die categorie heeft eigen, strengere regels.
+
+**Betalen en Apple (richtlijn 3.1):** ouders betalen voor trainingen, kampen
+en lessen: echte diensten buiten de app. Daarvoor hoeft geen Apple-betaling
+(in-app purchase), dus Mollie mag. Zet nooit een knop in de app waarmee een
+school een PlayerPath-abonnement afsluit of opwaardeert: dat is een digitale
+dienst en dan eist Apple zijn eigen betaalsysteem. Nu kan dat niet (scholen
+zet jij op via platformbeheer), en zo moet het blijven.
+
+**Google Play (later):** een **persoonlijk** ontwikkelaarsaccount mag een
+nieuwe app pas publiceren na een gesloten test met minstens 12 testers, 14
+dagen achter elkaar. Een organisatie-account (met D-U-N-S-nummer) niet.
+
+### Tekst voor het opmerkingenveld (App Review Notes)
+
+Klaar om te plakken, in het Engels:
+
+```
+PlayerPath is a platform for football and goalkeeper schools. Trainers fill
+in a short report after training, and each player's card updates with it, so
+parents and players can follow their progress over time. Schools are set up
+by us; trainers and parents are invited by their school, and parents can
+also create an account when they enroll their child.
+
+How the app uses the device:
+- Camera and photo library: add a profile photo to the player card.
+- Share sheet: share the player card as an image, share a sign-in link with
+  a child's tablet, and open exports in the iOS share sheet.
+- Stays signed in, and shows an offline screen without a connection.
+
+Payments in the app are for real-world services (training sessions, camps,
+lessons) and use an external payment provider.
+
+The app is in Dutch. Account deletion: Instellingen > Profiel > Account
+verwijderen (Settings > Profile > Delete account).
+
+Demo account (school owner, demo data only):
+E-mail: <invullen>
+Password: <invullen>
+
+Demo account (parent):
+E-mail: <invullen>
+Password: <invullen>
+```
 
 ### Let op: Apple en "een website in een jasje"
 
