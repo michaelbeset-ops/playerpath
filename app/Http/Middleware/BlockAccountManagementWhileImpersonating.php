@@ -19,6 +19,12 @@ class BlockAccountManagementWhileImpersonating
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->hasSession() && ImpersonationController::verlopen($request)) {
+            return $request->expectsJson()
+                ? abort(409, 'Het meekijken is gestopt.')
+                : redirect('/beheer')->with('status', 'Het meekijken is na een uur vanzelf gestopt. Je bent terug in het platformbeheer.');
+        }
+
         $geheim = $request->routeIs('two-factor.*', 'email.confirm');
         $wijziging = ! $request->isMethodSafe() && $request->routeIs(
             'profile.*',

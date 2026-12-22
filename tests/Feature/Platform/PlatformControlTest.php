@@ -33,6 +33,9 @@ class PlatformControlTest extends TestCase
     {
         parent::setUp();
 
+        // De beheerder heeft zijn wachtwoord net bevestigd (zie ConfirmsPassword).
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+
         $this->seed(RoleSeeder::class);
 
         $this->beheerder = User::factory()->create(['school_id' => null, 'name' => 'Michael']);
@@ -283,6 +286,31 @@ class PlatformControlTest extends TestCase
     // ---------------------------------------------------------------
     // 6. Bekijken als
     // ---------------------------------------------------------------
+
+    public function test_bekijken_vraagt_eerst_het_wachtwoord_opnieuw(): void
+    {
+        $this->withSession(['auth.password_confirmed_at' => time() - 4 * 3600]);
+
+        $this->actingAs($this->beheerder)
+            ->from("/beheer/scholen/{$this->school->id}")
+            ->post("/beheer/gebruikers/{$this->eigenaar->id}/bekijken")
+            ->assertRedirect(route('password.confirm'));
+
+        $this->assertAuthenticatedAs($this->beheerder);
+        $this->assertSame(0, Impersonation::count());
+    }
+
+    public function test_bekijken_stopt_vanzelf_na_een_uur(): void
+    {
+        $this->actingAs($this->beheerder)->post("/beheer/gebruikers/{$this->eigenaar->id}/bekijken");
+        $this->assertAuthenticatedAs($this->eigenaar);
+
+        $this->travel(61)->minutes();
+
+        $this->get('/dashboard')->assertRedirect('/beheer');
+        $this->assertAuthenticatedAs($this->beheerder);
+        $this->assertNotNull(Impersonation::sole()->ended_at);
+    }
 
     public function test_bekijken_als_een_schooleigenaar_en_weer_terug(): void
     {

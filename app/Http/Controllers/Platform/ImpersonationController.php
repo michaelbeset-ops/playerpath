@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Platform\Concerns\ConfirmsPassword;
 use App\Models\Impersonation;
 use App\Models\User;
 use App\Support\Platform\PlatformAudit;
@@ -31,6 +32,11 @@ use Illuminate\Support\Facades\Auth;
  */
 class ImpersonationController extends Controller
 {
+    use ConfirmsPassword;
+
+    /** Hoe lang meekijken duurt voor je vanzelf terug bent in het beheer. */
+    public const MINUTEN = 60;
+
     public const SESSIE = 'impersonating';
 
     public function store(Request $request, User $user): RedirectResponse
@@ -43,6 +49,10 @@ class ImpersonationController extends Controller
         abort_if($user->isPlatformbeheerder(), 403, 'Je kunt niet als een andere platformbeheerder kijken.');
         abort_if($user->school_id === null, 403, 'Deze gebruiker hoort bij geen enkele school.');
         abort_if(! $user->isActief(), 403, 'Dit account is gedeactiveerd.');
+
+        if ($opnieuw = $this->wachtwoordOpnieuw($request)) {
+            return $opnieuw;
+        }
 
         $log = Impersonation::create([
             'admin_id' => $beheerder->id,
@@ -62,6 +72,7 @@ class ImpersonationController extends Controller
         $request->session()->put(self::SESSIE, [
             'admin_id' => $beheerder->id,
             'log_id' => $log->id,
+            'until' => now()->addMinutes(self::MINUTEN)->getTimestamp(),
         ]);
 
         app(PlatformAudit::class)->log('impersonation.started', 'Bekeken als '.$user->name.' ('.$user->email.')', $user->school);
@@ -94,12 +105,46 @@ class ImpersonationController extends Controller
 
         abort_if($log === null || $log->user_id !== $request->user()?->id || $log->admin_id !== $beheerder->id, 403);
 
-        $log->update(['ended_at' => now()]);
-
-        Auth::login($beheerder);
-        $request->session()->forget(self::SESSIE);
+        self::beeindig($request, $beheerder, $log);
 
         return redirect()->route('platform.dashboard')
             ->with('status', 'Je bent terug in het platformbeheer.');
+    }
+
+    /** Het meekijken afsluiten: logregel dicht, terug in je eigen account. */
+    public static function beeindig(Request $request, User $beheerder, ?Impersonation $log): void
+    {
+        $log?->update(['ended_at' => now()]);
+
+        Auth::login($beheerder);
+        $request->session()->forget(self::SESSIE);
+        $request->session()->regenerate();
+    }
+
+    /**
+     * Meekijken stopt vanzelf na een uur. Wie het tabblad laat openstaan,
+     * blijft anders dagen ingelogd als een ouder of eigenaar, met alle
+     * rechten van die gebruiker.
+     */
+    public static function verlopen(Request $request): bool
+    {
+        $sessie = $request->session()->get(self::SESSIE);
+
+        if ($sessie === null || ($sessie['until'] ?? 0) >= now()->getTimestamp()) {
+            return false;
+        }
+
+        $beheerder = User::find($sessie['admin_id'] ?? null);
+
+        if ($beheerder === null || ! $beheerder->isPlatformbeheerder() || ! $beheerder->isActief()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+
+            return true;
+        }
+
+        self::beeindig($request, $beheerder, Impersonation::find($sessie['log_id'] ?? null));
+
+        return true;
     }
 }

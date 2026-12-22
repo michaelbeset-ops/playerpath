@@ -35,6 +35,9 @@ class PlatformLifecycleTest extends TestCase
     {
         parent::setUp();
 
+        // De beheerder heeft zijn wachtwoord net bevestigd (zie ConfirmsPassword).
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+
         Notification::fake();
 
         $this->seed(RoleSeeder::class);

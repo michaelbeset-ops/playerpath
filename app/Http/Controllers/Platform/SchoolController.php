@@ -10,6 +10,7 @@ use App\Enums\Feature;
 use App\Enums\Package;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Platform\Concerns\ConfirmsPassword;
 use App\Models\School;
 use App\Models\User;
 use App\Support\Branding\BrandColor;
@@ -35,6 +36,8 @@ use Inertia\Response;
  */
 class SchoolController extends Controller
 {
+    use ConfirmsPassword;
+
     public function __construct(
         protected Features $features,
         protected PlatformAudit $audit,
@@ -276,6 +279,10 @@ class SchoolController extends Controller
     public function destroy(Request $request, School $school, DeleteSchool $verwijder): RedirectResponse
     {
         $this->authorize('platform.manageSchools');
+
+        if ($opnieuw = $this->wachtwoordOpnieuw($request)) {
+            return $opnieuw;
+        }
 
         $request->validate([
             'confirm' => ['required', 'string', Rule::in([$school->name])],
