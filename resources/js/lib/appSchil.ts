@@ -48,13 +48,18 @@ export function kanBestandDelen(): boolean {
 
 export type AppDeelUitkomst = 'gedeeld' | 'geannuleerd' | 'mislukt';
 
-const naarBase64 = (blob: Blob): Promise<string> =>
-    new Promise((ok, fout) => {
-        const lezer = new FileReader();
-        lezer.onload = () => ok(String(lezer.result).split(',')[1] ?? '');
-        lezer.onerror = () => fout(lezer.error);
-        lezer.readAsDataURL(blob);
-    });
+const naarBase64 = async (blob: Blob): Promise<string> => {
+    // In stukken, want String.fromCharCode met miljoenen argumenten tegelijk
+    // loopt vast op een grote PDF of foto.
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let tekst = '';
+
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+        tekst += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+
+    return btoa(tekst);
+};
 
 /** Alleen letters, cijfers, streepjes en één extensie: het wordt een bestandsnaam op de telefoon. */
 const veiligeNaam = (naam: string) =>
