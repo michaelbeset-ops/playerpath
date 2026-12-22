@@ -51,6 +51,10 @@ class EnrollInTraining
         }
 
         return DB::transaction(function () use ($training, $player, $by, $paymentMethod) {
+            // De training op slot tot deze aanmelding staat: twee ouders die
+            // tegelijk op de laatste plek drukken kregen hem anders allebei.
+            $training = Training::query()->whereKey($training->id)->lockForUpdate()->firstOrFail();
+
             $aanmelding = TrainingEnrollment::firstOrNew([
                 'training_id' => $training->id,
                 'player_id' => $player->id,

@@ -17,6 +17,7 @@ use App\Models\PaymentOption;
 use App\Models\Player;
 use App\Models\Product;
 use App\Models\School;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\InschrijvingAfgewezen;
 use App\Notifications\InschrijvingGoedgekeurd;
@@ -477,8 +478,17 @@ class EnrollmentTest extends TestCase
             'amount_cents' => 3000,
             'status' => 'active',
         ]);
-        // En het abonnement brengt zelf zijn eerste rekening voort.
-        $this->assertDatabaseHas('payments', ['amount_cents' => 3000, 'order_id' => null]);
+        // Het blok begint later: het abonnement ook, en de eerste rekening
+        // komt pas op de eerste dag. Niet drie maanden vooruit betalen.
+        $abonnement = Subscription::firstOrFail();
+        $this->assertSame($this->blok->starts_on->toDateString(), $abonnement->starts_on->toDateString());
+        $this->assertDatabaseMissing('payments', ['subscription_id' => $abonnement->id]);
+
+        $this->travelTo($this->blok->starts_on->setTime(8, 0));
+        $this->artisan('payments:generate');
+
+        // En dan brengt het abonnement zelf zijn eerste rekening voort.
+        $this->assertDatabaseHas('payments', ['amount_cents' => 3000, 'order_id' => null, 'subscription_id' => $abonnement->id]);
     }
 
     public function test_automatisch_goedkeuren_en_een_gratis_proefles_zijn_meteen_rond(): void

@@ -233,7 +233,11 @@ class ConfirmEnrollment
                         'interval' => $optie->interval ?? 'monthly',
                         'status' => SubscriptionStatus::Active,
                         'payment_method' => $enrollment->payment_method,
-                        'starts_on' => now()->toDateString(),
+                        // Betalen vanaf de eerste training, niet vanaf de dag
+                        // van goedkeuring: een blok van september dat in juni
+                        // wordt goedgekeurd kreeg anders drie maanden extra
+                        // op de rekening.
+                        'starts_on' => ($aanbod->starts_on !== null && $aanbod->starts_on->isFuture() ? $aanbod->starts_on : now())->toDateString(),
                         'ends_on' => $aanbod->stops_at_end ? $aanbod->ends_on : null,
                     ]);
 
