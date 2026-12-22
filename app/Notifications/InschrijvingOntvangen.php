@@ -42,7 +42,10 @@ class InschrijvingOntvangen extends Notification implements ShouldQueue
         $eerste = $this->enrollments[0];
 
         $bericht = $this->schoolMail($notifiable)
-            ->subject("We hebben de aanmelding van {$namen} ontvangen")
+            // Geen namen in het onderwerp: dat leest iedereen mee op een
+            // vergrendeld scherm, en het formulier is openbaar, dus wie het
+            // invult bepaalt die tekst.
+            ->subject('We hebben je aanmelding ontvangen')
             ->greeting('We hebben je aanmelding ontvangen')
             ->line("Bedankt voor het aanmelden van {$namen}".($eerste->product ? " voor {$eerste->product->name}" : '').'.');
 

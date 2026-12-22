@@ -900,4 +900,25 @@ class EnrollmentTest extends TestCase
         $this->assertNotSame(EnrollmentStatus::AwaitingPayment, $inschrijving->status);
         $this->assertDatabaseCount('payments', 0);
     }
+
+    /** Het formulier mailt het adres dat iemand invult: niet eindeloos, ook niet vanaf wisselende adressen. */
+    public function test_hooguit_vijf_inzendingen_per_uur_per_e_mailadres(): void
+    {
+        Notification::fake();
+
+        foreach (range(1, 5) as $n) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$n}"])
+                ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'doelwit@voorbeeld.nl']))
+                ->assertRedirect();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'doelwit@voorbeeld.nl']))
+            ->assertTooManyRequests();
+
+        // Een ander adres heeft er geen last van.
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'iemand.anders@voorbeeld.nl']))
+            ->assertSessionHasNoErrors();
+    }
 }

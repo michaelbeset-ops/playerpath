@@ -58,7 +58,7 @@ Route::get('inschrijven/{school:slug}', [PublicEnrollmentController::class, 'sho
 Route::get('inschrijven', [PublicEnrollmentController::class, 'onSubdomain'])->name('enroll.subdomain');
 Route::post('inschrijven/{school:slug}', [PublicEnrollmentController::class, 'store'])
     ->missing($oudAdres)
-    ->middleware('throttle:10,1,enroll-store')
+    ->middleware('throttle:enroll-store')
     ->name('enroll.store');
 
 // Het overzicht vóór het bevestigen: wat betaal je en waarvoor. Dezelfde

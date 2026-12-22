@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\School;
 use App\Models\User;
+use App\Notifications\Auth\QueuedResetPassword;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -80,7 +81,7 @@ class ResetLinkValidityTest extends TestCase
         $this->post('/forgot-password', ['email' => $user->email]);
 
         $token = null;
-        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $melding) use (&$token) {
+        Notification::assertSentTo($user, QueuedResetPassword::class, function (ResetPassword $melding) use (&$token) {
             $token = $melding->token;
 
             return true;

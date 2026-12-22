@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Actions\Players\EnsurePlayerAccount;
 use App\Enums\Role as RoleEnum;
+use App\Notifications\Auth\QueuedResetPassword;
 use App\Support\Tenancy\Tenancy;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -270,6 +271,12 @@ class User extends Authenticatable
      * Onbekend of leeg betekent ja: een bestaande gebruiker mag niet stilletjes
      * zijn meldingen kwijtraken doordat er een voorkeur bijkomt.
      */
+    /** Zie QueuedResetPassword: niet aan de responstijd laten zien of het adres bestaat. */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new QueuedResetPassword($token));
+    }
+
     public function wantsEmail(string $kind): bool
     {
         // Gedeactiveerd: geen mail meer, ook geen maandoverzicht met het adres

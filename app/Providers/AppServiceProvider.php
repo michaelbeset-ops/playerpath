@@ -8,9 +8,13 @@ use App\Support\Payments\MollieGateway;
 use App\Support\Payments\NotConnectedGateway;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Mollie\Api\MollieApiClient;
 
@@ -64,6 +68,16 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Het openbare inschrijfformulier: tien per minuut per adres, zoals
+        // het was, en daarnaast vijf per uur per e-mailadres. Het formulier
+        // stuurt een mail naar het adres dat iemand invult; zonder die tweede
+        // grens kon je vanaf wisselende adressen iemands mailbox volzetten
+        // met mails 'van de school'.
+        RateLimiter::for('enroll-store', fn (Request $request) => [
+            Limit::perMinute(10)->by('enroll-store|'.$request->ip()),
+            Limit::perHour(5)->by('enroll-store|mail|'.Str::lower((string) $request->input('guardian_email'))),
+        ]);
+
         // In de testsuite de standaard van Laravel; PasswordPolicyTest toetst
         // de echte regel.
         Password::defaults(fn () => app()->runningUnitTests() ? null : self::passwordRule());
