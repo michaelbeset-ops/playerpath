@@ -144,7 +144,6 @@ class EnrollmentSettingsTest extends TestCase
             'invitation_days' => 5,
             'fields' => ['kledingmaat' => 'required', 'positie' => 'required', 'niveau' => 'off', 'medisch' => 'optional'],
             'consents' => $this->toestemmingen(['avg' => true, 'beeldrecht' => true, 'gedragsregels' => false, 'medisch' => false]),
-            'development' => true,
         ])->assertRedirect('/instellingen/inschrijven/stap/8');
 
         // Stap acht: de spelerskaart. Stap negen: groepen. Stap tien: trainers
@@ -185,7 +184,7 @@ class EnrollmentSettingsTest extends TestCase
         $this->assertSame('off', $instellingen->field('niveau'));
         $this->assertSame(['free_until_days' => 7, 'retain_percent' => 25], $instellingen->get('cancellation'));
 
-        // De ontwikkelingslaag is een functie van de school, geen losse instelling.
+        // De ontwikkelingslaag blijft zoals het platformbeheer hem zette.
         $this->assertTrue(Features::enabledFor($this->school, Feature::Ontwikkeling));
 
         // Toestemmingen staan in hun eigen tabel, met een versie.
@@ -245,7 +244,6 @@ class EnrollmentSettingsTest extends TestCase
             'waitlist' => true, 'pay_on_placement' => true, 'invitation_days' => 3,
             'fields' => ['kledingmaat' => 'off', 'positie' => 'required', 'niveau' => 'optional', 'medisch' => 'optional'],
             'consents' => $this->toestemmingen(['avg' => true, 'beeldrecht' => false, 'gedragsregels' => false, 'medisch' => false], $tekst),
-            'development' => true,
         ];
 
         $this->actingAs($this->eigenaar)->patch('/instellingen/inschrijven/stap/7', $antwoorden('Eerste tekst.'));
@@ -361,6 +359,27 @@ class EnrollmentSettingsTest extends TestCase
                 ->where('steps.7.available', false)
                 ->where('steps.8.available', true)
             );
+    }
+
+    /**
+     * Spelerskaarten is een betaalde uitbreiding. Die zet het platformbeheer
+     * aan; een eigenaar kan hem in de wizard niet aan- of uitzetten.
+     */
+    public function test_de_eigenaar_zet_de_spelerskaarten_niet_zelf_aan_of_uit(): void
+    {
+        $antwoorden = [
+            'waitlist' => false, 'pay_on_placement' => false, 'invitation_days' => 3,
+            'fields' => ['kledingmaat' => 'off', 'positie' => 'off', 'niveau' => 'off', 'medisch' => 'off'],
+            'consents' => $this->toestemmingen(['avg' => true, 'beeldrecht' => false, 'gedragsregels' => false, 'medisch' => false]),
+        ];
+
+        $this->school->update(['features' => [Feature::Ontwikkeling->value => false]]);
+        $this->actingAs($this->eigenaar)->patch('/instellingen/inschrijven/stap/7', [...$antwoorden, 'development' => true]);
+        $this->assertFalse(Features::enabledFor($this->school->refresh(), Feature::Ontwikkeling));
+
+        $this->school->update(['features' => [Feature::Ontwikkeling->value => true]]);
+        $this->actingAs($this->eigenaar)->patch('/instellingen/inschrijven/stap/7', [...$antwoorden, 'development' => false]);
+        $this->assertTrue(Features::enabledFor($this->school->refresh(), Feature::Ontwikkeling));
     }
 
     /**
