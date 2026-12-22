@@ -151,7 +151,7 @@ class AccountChangesTest extends TestCase
 
         // Beheerder en gebruiker hebben een ander wachtwoord; de wissel houdt stand.
         $beheerder->forceFill(['password' => bcrypt('Iets-heel-anders-1')])->save();
-        $this->actingAs($beheerder)->post("/beheer/gebruikers/{$this->user->id}/bekijken")->assertRedirect();
+        $this->withSession(['auth.password_confirmed_at' => time()])->actingAs($beheerder)->post("/beheer/gebruikers/{$this->user->id}/bekijken")->assertRedirect();
         $this->get('/settings/profile')->assertOk();
 
         $this->put('/settings/password', ['current_password' => 'password', 'password' => 'Nieuw-wachtwoord-1', 'password_confirmation' => 'Nieuw-wachtwoord-1'])->assertSessionHas('error');
