@@ -69,6 +69,14 @@ class Player extends Model
      */
     protected static function booted(): void
     {
+        // De foto gaat mee. Anders bleef de foto van een kind op de schijf
+        // (en via zijn adres op te vragen) nadat de rest al weg was.
+        static::deleted(function (Player $model) {
+            if ($model->photo_path !== null) {
+                Storage::disk('public')->delete($model->photo_path);
+            }
+        });
+
         static::saving(function (Player $player) {
             if ($player->isDirty('is_active')) {
                 $player->deactivated_at = $player->is_active ? null : now();

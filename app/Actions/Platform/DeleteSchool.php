@@ -10,6 +10,7 @@ use App\Models\School;
 use App\Models\Training;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Een school en alles wat eraan hangt definitief verwijderen.
@@ -90,6 +91,20 @@ class DeleteSchool
             // De rest gaat mee via cascadeOnDelete.
             $school->delete();
         });
+
+        // En de bestanden, pas na de transactie: een verwijdering die mislukt
+        // mag geen foto's kosten. Een cascade in de database kent geen
+        // modelgebeurtenissen, dus hier per map: logo, foto's van spelers en
+        // gebruikers, afbeeldingen van aanbod.
+        $schijf = Storage::disk('public');
+
+        if ($school->logo_path !== null) {
+            $schijf->delete($school->logo_path);
+        }
+
+        foreach (['schools', 'players', 'users', 'products'] as $map) {
+            $schijf->deleteDirectory("{$map}/{$school->id}");
+        }
 
         return $aantallen;
     }

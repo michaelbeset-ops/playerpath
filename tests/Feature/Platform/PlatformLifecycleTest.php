@@ -18,6 +18,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -337,6 +338,24 @@ class PlatformLifecycleTest extends TestCase
         // De school is weg, de naam staat er nog.
         $this->assertNull($log->school_id);
         $this->assertSame('Keepersschool Rob', $log->school_name);
+    }
+
+    public function test_de_bestanden_van_de_school_gaan_mee(): void
+    {
+        Storage::fake('public');
+        $school = School::factory()->create(['name' => 'Keepersschool Rob', 'slug' => 'rob', 'logo_path' => 'logos/rob.png']);
+        $andere = School::factory()->create();
+        $schijf = Storage::disk('public');
+
+        foreach (['logos/rob.png', "players/{$school->id}/kind.jpg", "users/{$school->id}/ouder.jpg", "products/{$school->id}/kamp.jpg", "players/{$andere->id}/buur.jpg"] as $pad) {
+            $schijf->put($pad, 'x');
+        }
+
+        $this->actingAs($this->beheerder)
+            ->delete("/beheer/scholen/{$school->id}", ['confirm' => 'Keepersschool Rob']);
+
+        $schijf->assertMissing(['logos/rob.png', "players/{$school->id}/kind.jpg", "users/{$school->id}/ouder.jpg", "products/{$school->id}/kamp.jpg"]);
+        $schijf->assertExists("players/{$andere->id}/buur.jpg");
     }
 
     public function test_een_verkeerd_overgetypte_naam_verwijdert_niets(): void

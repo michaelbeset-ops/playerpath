@@ -223,6 +223,14 @@ class Product extends Model
      */
     protected static function booted(): void
     {
+        // De foto gaat mee. Anders bleef de foto op de schijf
+        // nadat de rest al weg was.
+        static::deleted(function (Product $model) {
+            if ($model->photo_path !== null) {
+                Storage::disk('public')->delete($model->photo_path);
+            }
+        });
+
         static::created(function (Product $product) {
             if ($product->paymentOptions()->exists()) {
                 return;

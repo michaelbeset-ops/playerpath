@@ -73,6 +73,17 @@ class User extends Authenticatable
         return $this->photo_path === null ? null : Storage::url($this->photo_path);
     }
 
+    protected static function booted(): void
+    {
+        // De foto gaat mee. Anders bleef iemands foto op de schijf
+        // (en via zijn adres op te vragen) nadat de rest al weg was.
+        static::deleted(function (User $model) {
+            if ($model->photo_path !== null) {
+                Storage::disk('public')->delete($model->photo_path);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

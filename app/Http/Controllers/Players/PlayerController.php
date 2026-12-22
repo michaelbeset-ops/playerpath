@@ -263,6 +263,14 @@ class PlayerController extends Controller
     {
         $this->authorize('delete', $player);
 
+        // Betalingen, abonnementen en aankopen gaan in de database mee met de
+        // speler (cascade). Dan veranderen omzet- en btw-overzichten achteraf,
+        // en vindt een webhook die nog loopt zijn rekening niet meer. Zo'n
+        // speler zet je op inactief; dan blijft de administratie kloppen.
+        if ($player->payments()->exists() || $player->subscriptions()->exists() || $player->purchases()->exists()) {
+            return back()->with('error', "{$player->first_name} heeft betalingen of een abonnement, en die moeten in de administratie blijven. Zet de speler op inactief in plaats van te verwijderen.");
+        }
+
         $player->delete();
 
         return redirect()

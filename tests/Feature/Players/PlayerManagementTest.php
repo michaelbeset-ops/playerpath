@@ -5,6 +5,7 @@ namespace Tests\Feature\Players;
 use App\Enums\PlayerPosition;
 use App\Enums\Role;
 use App\Models\Group;
+use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Report;
 use App\Models\School;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Support\Tenancy\Tenancy;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PlayerManagementTest extends TestCase
@@ -205,5 +207,33 @@ class PlayerManagementTest extends TestCase
 
         $this->assertDatabaseCount('players', 0);
         $this->assertDatabaseCount('reports', 0);
+    }
+
+    /**
+     * Betalingen gingen in de database mee met de speler, en daarmee de
+     * omzet en de btw van voorbije maanden.
+     */
+    public function test_een_speler_met_betalingen_wordt_niet_verwijderd(): void
+    {
+        $speler = Player::factory()->for($this->school)->keeper()->create();
+        Payment::factory()->for($this->school)->create(['player_id' => $speler->id]);
+
+        $this->actingAs($this->eigenaar)->delete('/players/'.$speler->id)->assertSessionHas('error');
+
+        $this->assertDatabaseCount('players', 1);
+        $this->assertDatabaseCount('payments', 1);
+    }
+
+    public function test_de_foto_gaat_mee_met_de_speler(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('players/'.$this->school->id.'/foto.jpg', 'x');
+
+        $speler = Player::factory()->for($this->school)->keeper()->create();
+        $speler->forceFill(['photo_path' => 'players/'.$this->school->id.'/foto.jpg'])->save();
+
+        $this->actingAs($this->eigenaar)->delete('/players/'.$speler->id)->assertRedirect('/players');
+
+        Storage::disk('public')->assertMissing('players/'.$this->school->id.'/foto.jpg');
     }
 }
