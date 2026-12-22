@@ -48,6 +48,7 @@ class CheckProduction extends Command
         $this->waarschuwing(config('session.encrypt') || ! $productie, 'Sessies worden versleuteld opgeslagen', 'Zet SESSION_ENCRYPT=true.');
         $this->waarschuwing($this->beheerdersMetTweestaps(), 'Elke platformbeheerder gebruikt tweestapsverificatie', 'Een beheerder kan bij alle scholen. Zet het aan bij Instellingen → Beveiliging.');
 
+        $this->eis(extension_loaded('gd'), 'PHP heeft GD voor foto\'s', 'Zonder GD kan niemand een foto of logo uploaden. Installeer php-gd.');
         $this->eis($this->databaseBereikbaar(), 'De database is bereikbaar', 'Controleer de DB_-instellingen.');
         // file_exists en niet is_dir/is_link: op Windows maakt storage:link een
         // junction, en daar geeft PHP op beide false op terwijl de map er wel is.

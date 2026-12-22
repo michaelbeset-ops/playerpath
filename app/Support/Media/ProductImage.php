@@ -32,9 +32,7 @@ class ProductImage
         $naam = $map.'/'.Str::random(40).'.jpg';
 
         if ($verkleind === null) {
-            $product->forceFill(['photo_path' => $bestand->store($map, 'public')])->save();
-
-            return;
+            throw ValidationException::withMessages(['photo' => 'Deze foto kunnen we niet verwerken. Probeer een andere.']);
         }
 
         Storage::disk('public')->put($naam, $verkleind);
@@ -58,8 +56,13 @@ class ProductImage
     /** Verkleinen tot de maximale breedte. Null als GD het niet kan lezen. */
     protected function verklein(UploadedFile $bestand): ?string
     {
+        // Zonder GD het origineel bewaren zou de EXIF-gegevens meenemen, met
+        // de GPS-locatie waar de foto (van een kind) gemaakt is. Dan liever
+        // geen foto. playerpath:check eist GD op productie.
         if (! function_exists('imagecreatetruecolor')) {
-            return null;
+            report(new \RuntimeException('GD ontbreekt: foto kan niet worden verwerkt.'));
+
+            throw ValidationException::withMessages(['photo' => 'Foto\'s kunnen nu niet worden verwerkt. Probeer het later nog eens.']);
         }
 
         $inhoud = file_get_contents($bestand->getRealPath());
@@ -71,10 +74,12 @@ class ProductImage
         $bron = @imagecreatefromstring($inhoud);
 
         // Kunnen we hem niet openen, dan is het geen foto die we willen bewaren
-        // en tonen. Alleen zonder GD (hierboven) gaat het origineel door.
+        // en tonen.
         if ($bron === false) {
             throw ValidationException::withMessages(['photo' => 'Deze foto kunnen we niet lezen. Probeer een jpg of png.']);
         }
+
+        $bron = ImageOrientation::upright($bron, $bestand->getRealPath());
 
         $breedte = imagesx($bron);
         $hoogte = imagesy($bron);
