@@ -40,6 +40,18 @@ class AnnouncementAudience
             ->with(['guardians', 'user'])
             ->get();
 
+        return $this->forPlayers($spelers);
+    }
+
+    /**
+     * De ouders en eigen accounts van precies deze spelers.
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<int, Player>  $spelers
+     */
+    public function forPlayers(\Illuminate\Database\Eloquent\Collection $spelers): Collection
+    {
+        $spelers->loadMissing(['guardians', 'user']);
+
         return $spelers
             ->flatMap(function (Player $speler) {
                 // Bewust geen array-plus: die voegt samen op sleutel en zou bij

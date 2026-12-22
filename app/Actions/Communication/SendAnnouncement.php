@@ -8,6 +8,7 @@ use App\Models\Training;
 use App\Models\User;
 use App\Notifications\NieuweMededeling;
 use App\Support\Communication\AnnouncementAudience;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -30,8 +31,9 @@ class SendAnnouncement
         string $tekst,
         ?Group $group = null,
         ?Training $training = null,
+        ?Collection $ontvangers = null,
     ): Announcement {
-        $ontvangers = $this->audience->forGroup($group);
+        $ontvangers ??= $this->audience->forGroup($group);
 
         $announcement = DB::transaction(function () use ($auteur, $titel, $tekst, $group, $training, $ontvangers) {
             $announcement = Announcement::create([
