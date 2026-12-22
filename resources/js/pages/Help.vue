@@ -2,6 +2,7 @@
 import InstallSteps from '@/components/InstallSteps.vue';
 import { useFeatures } from '@/composables/useFeatures';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { inAppSchil } from '@/lib/appSchil';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
@@ -21,6 +22,9 @@ import {
     Users,
 } from 'lucide-vue-next';
 import { computed } from 'vue';
+
+// In de app uit de App Store of Play Store sta je al op het beginscherm.
+const alsApp = inAppSchil();
 
 /**
  * Hulp: hoe het werkt, per rol, in de volgorde waarin je het tegenkomt.
@@ -79,8 +83,8 @@ const startRondleiding = () => router.post('/onboarding/rondleiding/opnieuw');
                 </div>
             </div>
 
-            <!-- Op je beginscherm: voor iedereen, bovenaan -->
-            <section class="mt-6 rounded-xl border border-primary/40 bg-primary/5 p-5">
+            <!-- Op je beginscherm: voor iedereen, bovenaan (niet in de app uit de store) -->
+            <section v-if="!alsApp" class="mt-6 rounded-xl border border-primary/40 bg-primary/5 p-5">
                 <p class="flex items-center gap-2 font-medium">
                     <Download class="size-4 text-primary" />
                     Zet {{ schoolName ?? 'PlayerPath' }} op je beginscherm

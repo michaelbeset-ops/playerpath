@@ -16,6 +16,7 @@
             font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
             text-align: center;
         }
+        main[hidden] { display: none; }
         h1 { font-size: 22px; margin: 0 0 8px; font-weight: 700; }
         p { margin: 0 0 20px; color: #99a3b3; line-height: 1.5; max-width: 32ch; }
         button {
@@ -28,17 +29,87 @@
             color: #0d0f12;
             font-weight: 700;
         }
+        button:disabled { opacity: .6; }
     </style>
 </head>
 <body>
     <!--
-        Dit scherm zie je alleen als de app PlayerPath niet kan bereiken:
-        geen bereik, of de server is even weg. De app zelf is app.playerpath.nl.
+        De app laadt app.playerpath.nl. Lukt dat niet, dan toont hij deze
+        pagina (server.errorPath in capacitor.config.ts).
+
+        Dat gebeurt niet alleen zonder bereik: iOS meldt ook een afgebroken
+        laadactie als fout, bijvoorbeeld bij twee keer snel tikken. Daarom
+        kijkt deze pagina eerst stil of de server er gewoon is. Zo ja, dan gaat
+        hij meteen terug naar waar je was; alleen als de server echt niet
+        bereikbaar is, zie je de melding. Twee keer automatisch terug binnen
+        een halve minuut en het lukt nog niet: dan stopt hij en laat hij de
+        melding staan, zodat hij nooit blijft rondgaan.
     -->
-    <main>
+    <main id="melding" hidden>
         <h1>Geen verbinding</h1>
         <p>PlayerPath is nu niet bereikbaar. Controleer je internet en probeer het opnieuw.</p>
-        <button type="button" onclick="location.replace('https://app.playerpath.nl')">Opnieuw proberen</button>
+        <button type="button" id="opnieuw">Opnieuw proberen</button>
     </main>
+
+    <script>
+        (function () {
+            var APP = 'https://app.playerpath.nl';
+            var SLEUTEL = 'pp-offline-pogingen';
+            var melding = document.getElementById('melding');
+            var knop = document.getElementById('opnieuw');
+
+            function bereikbaar() {
+                var klaar = false;
+                return new Promise(function (ok) {
+                    setTimeout(function () { if (!klaar) { klaar = true; ok(false); } }, 5000);
+                    fetch(APP + '/up', { mode: 'no-cors', cache: 'no-store' })
+                        .then(function () { if (!klaar) { klaar = true; ok(true); } })
+                        .catch(function () { if (!klaar) { klaar = true; ok(false); } });
+                });
+            }
+
+            function pogingen() {
+                try {
+                    var p = JSON.parse(sessionStorage.getItem(SLEUTEL) || '[]');
+                    var nu = Date.now();
+                    p = p.filter(function (t) { return nu - t < 30000; });
+                    p.push(nu);
+                    sessionStorage.setItem(SLEUTEL, JSON.stringify(p));
+                    return p.length;
+                } catch (e) {
+                    return 1;
+                }
+            }
+
+            function terug() {
+                if (history.length > 1) {
+                    history.back();
+                } else {
+                    location.replace(APP);
+                }
+            }
+
+            knop.addEventListener('click', function () {
+                knop.disabled = true;
+                bereikbaar().then(function (ja) {
+                    knop.disabled = false;
+                    if (ja) { location.replace(APP); }
+                });
+            });
+
+            if (navigator.onLine === false) {
+                melding.hidden = false;
+                return;
+            }
+
+            bereikbaar().then(function (ja) {
+                if (ja && pogingen() <= 2) {
+                    terug();
+                } else {
+                    melding.hidden = false;
+                }
+            });
+        })();
+    </script>
 </body>
 </html>

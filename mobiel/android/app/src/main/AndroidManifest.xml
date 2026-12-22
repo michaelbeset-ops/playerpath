@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        Geen back-up van de app-gegevens. Daarin staat de sessiecookie van de
+        webview: met een back-up naar Google Drive, via adb of bij het
+        overzetten naar een nieuwe telefoon nam iemand de ingelogde sessie
+        mee. Opnieuw inloggen op het nieuwe toestel is beter. (Zelfde keuze
+        als in B-Organized.)
+    -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

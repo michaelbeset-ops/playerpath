@@ -22,7 +22,11 @@ inzending.
 | Android-project | `mobiel/android/` |
 | Icoon en opstartscherm | `mobiel/assets/`, gemaakt uit `public/brand/mark-256.png` met `mobiel/maak-assets.mjs` |
 | Rechten (camera, foto's) | `Info.plist` en `AndroidManifest.xml`, met Nederlandse uitleg |
-| Offline-scherm | `mobiel/www/index.html` |
+| Offline-scherm | `mobiel/www/index.html`, via `server.errorPath`; gaat vanzelf terug als de server er gewoon is |
+| Downloads en delen in de app | `resources/js/lib/appSchil.ts`: overzichten, inzageverzoek en de spelerskaart gaan via het deelmenu van de telefoon (plug-ins Filesystem en Share) |
+| Ingelogd blijven | "onthoud mij" staat in de app standaard aan (`Login.vue`) |
+| Geen back-up van de sessie (Android) | `AndroidManifest.xml` + `res/xml/data_extraction_rules.xml` |
+| Controle bij elke wijziging aan `mobiel/` | `.github/workflows/app-check.yml`: compileert iOS (simulator, zonder ondertekenen) en Android |
 | De app herkent zichzelf | user agent `PlayerPathApp` → klasse `pp-app` (`app.blade.php`, `useAppMode.ts`): menu onderin, geen "zet op je beginscherm" |
 | iOS bouwen in de cloud | `codemagic.yaml` |
 
@@ -70,10 +74,16 @@ TestFlight-versie voordat je indient:
 - de tabbalk onderin staat boven de streep van de iPhone;
 - inloggen, en na het sluiten en opnieuw openen ben je nog ingelogd;
 - een profielfoto maken met de camera én kiezen uit je foto's;
-- de spelerskaart delen als afbeelding en "opslaan in je foto's";
-- de knop naar Snapchat opent Snapchat;
+- de spelerskaart delen als afbeelding: het deelmenu van de iPhone opent, met
+  WhatsApp, Snapchat en "Bewaar afbeelding";
+- "Opslaan als afbeelding" en "Naar Snapchat" openen hetzelfde deelmenu;
+- als eigenaar een overzicht downloaden (Excel): het deelmenu opent met
+  "Bewaar in Bestanden";
+- "Stuur de link naar je kind" opent het deelmenu met de link;
+- na het sluiten en de volgende dag opnieuw openen ben je nog ingelogd;
 - een link naar een andere website opent in Safari, niet in de app;
-- vliegtuigmodus aan: je krijgt het scherm "Geen verbinding".
+- vliegtuigmodus aan en de app opnieuw openen: je krijgt het scherm "Geen
+  verbinding"; vliegtuigmodus uit en "Opnieuw proberen": je bent terug.
 
 Staat de balk bovenin of onderin verkeerd, dan zit het in `ios.contentInset`
 in `capacitor.config.ts`.

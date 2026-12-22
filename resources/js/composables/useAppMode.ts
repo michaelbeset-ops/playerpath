@@ -1,3 +1,4 @@
+import { inAppSchil } from '@/lib/appSchil';
 import { onBeforeUnmount, onMounted, readonly, ref } from 'vue';
 
 /**
@@ -40,7 +41,7 @@ export function useAppMode() {
             (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
             // De app uit de App Store of Play Store (map mobiel/): die is al
             // een app, dus menu onderin en geen "zet op je beginscherm".
-            /PlayerPathApp/.test(window.navigator.userAgent);
+            inAppSchil();
 
         isApp.value = standalone;
         document.documentElement.classList.toggle(APP_KLASSE, standalone);

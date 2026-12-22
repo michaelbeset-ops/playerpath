@@ -7,6 +7,7 @@ import LevelProgress from '@/components/LevelProgress.vue';
 import PlayerCardVisual, { type Kaart } from '@/components/PlayerCardVisual.vue';
 import ReportCelebration, { type RapportWijziging } from '@/components/ReportCelebration.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { deelLinkInApp, inAppSchil } from '@/lib/appSchil';
 import { groeiSticker } from '@/lib/cardImage';
 import { strooiConfetti } from '@/lib/confetti';
 import { type BreadcrumbItem } from '@/types';
@@ -153,7 +154,14 @@ const stuurNaarKind = async () => {
 
     const tekst = 'Hoi ' + props.card.first_name + '! Dit is jouw spelerskaart. Open de link en zet hem op je beginscherm.';
 
-    if (navigator.share) {
+    // In de app via het deelmenu van de telefoon zelf (lib/appSchil.ts).
+    if (inAppSchil()) {
+        const uitkomst = await deelLinkInApp(url, { titel: 'Kaart van ' + props.card.first_name, tekst });
+
+        if (uitkomst !== 'mislukt') {
+            return;
+        }
+    } else if (navigator.share) {
         try {
             await navigator.share({ title: 'Kaart van ' + props.card.first_name, text: tekst, url });
             return;

@@ -2443,6 +2443,27 @@ van de telefoon geeft een afbeelding op veel toestellen niet goed aan
 Snapchat door. De deel-afbeelding draagt het logo van de school bovenaan
 (publiek niet) en het watermerk "PlayerPath.nl" rechtsonder.
 
+### De app in de App Store en de Play Store
+
+Naast de PWA is er een app in de stores: een **schil** (Capacitor, map
+`mobiel/`) die `app.playerpath.nl` laadt. Alles over bouwen en indienen staat
+in `APP-STORES.md`. Wat je in de code moet weten:
+
+- **De app herkent zichzelf aan de user agent** (`PlayerPathApp`): de klasse
+  `pp-app` in `app.blade.php` en `inAppSchil()` in `lib/appSchil.ts`. Daardoor
+  staat het menu onderin, is er geen "zet op je beginscherm" en staat "onthoud
+  mij" bij inloggen aan.
+- **Downloaden bestaat niet in de app.** De webview doet niets met een
+  bestand van de server of een `<a download>` naar een blob. `appSchil.ts`
+  vangt in de app de downloads af en zet ze in het deelmenu van de telefoon
+  (plug-ins Filesystem en Share). **Komt er een nieuwe download bij, zet het
+  pad dan in `DOWNLOADS` in `appSchil.ts`**, anders gebeurt er in de app niets
+  als iemand erop tikt.
+- **Delen in de app gaat via `deelBestandInApp` en `deelLinkInApp`**, niet via
+  `navigator.share`: die is in de webview niet overal aanwezig.
+- **Een nieuwe plug-in is een nieuwe inzending** bij Apple en Google; een
+  wijziging aan de site niet.
+
 ### PWA en productie (Fase 12)
 
 - **De service worker bewaart geen enkel antwoord met gegevens.** Alleen
