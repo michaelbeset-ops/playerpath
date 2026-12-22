@@ -37,6 +37,10 @@ class CheckProduction extends Command
         $this->line('  Omgeving: <options=bold>'.app()->environment().'</>');
         $this->line('');
 
+        // Bijna elke controle hieronder geldt alleen op productie. Staat APP_ENV
+        // op een echt adres per ongeluk op local of staging, dan keurde deze
+        // controle alles goed - en mocht de demo-betaalprovider aan.
+        $this->eis($productie || ! $this->echtAdres(), 'APP_ENV staat op production', 'APP_URL is een echt adres, maar APP_ENV is '.app()->environment().'. Zet APP_ENV=production; anders slaat deze controle de helft over.');
         $this->eis(! (config('app.debug') && $productie), 'Debugmodus staat uit', 'APP_DEBUG=true op productie toont bezoekers je stacktraces en configuratie.');
         $this->eis(! empty(config('app.key')), 'De applicatiesleutel is gezet', 'Draai php artisan key:generate.');
         $this->eis(str_starts_with((string) config('app.url'), 'https://') || ! $productie, 'APP_URL gebruikt https', 'Zonder https-URL genereert de app links die de browser blokkeert.');
@@ -131,5 +135,15 @@ class CheckProduction extends Command
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /** Draait dit op een adres dat bezoekers bereiken, en niet op een eigen machine? */
+    private function echtAdres(): bool
+    {
+        $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return $host !== ''
+            && ! in_array($host, ['localhost', '127.0.0.1', '::1'], true)
+            && ! preg_match('/\.(test|local|localhost|example)$/', $host);
     }
 }

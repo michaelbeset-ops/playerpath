@@ -150,4 +150,14 @@ class ProductionReadinessTest extends TestCase
 
         $this->artisan('playerpath:check')->assertFailed();
     }
+
+    /** Op een echt adres met APP_ENV=local keurde de controle alles goed. */
+    public function test_de_controle_klaagt_over_een_echt_adres_zonder_productie(): void
+    {
+        config(['app.url' => 'https://app.playerpath.nl']);
+
+        $this->artisan('playerpath:check')
+            ->expectsOutputToContain('APP_ENV staat op production')
+            ->assertFailed();
+    }
 }
