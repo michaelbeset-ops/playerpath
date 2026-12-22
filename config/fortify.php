@@ -175,8 +175,14 @@ return [
         // Features::updateProfileInformation(),
         // Features::updatePasswords(),
 
-        // Bewust uit: staan niet in het bouwplan.
-        // Features::twoFactorAuthentication([...]),
+        // Tweestapsverificatie, voor wie hem zelf aanzet. De schermen staan in
+        // onze eigen instellingen (Settings\TwoFactorController).
+        Features::twoFactorAuthentication([
+            'confirm' => true,
+            'confirmPassword' => true,
+        ]),
+
+        // Bewust uit: staat niet in het bouwplan.
         // Features::passkeys([...]),
     ],
 

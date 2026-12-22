@@ -41,6 +41,10 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // Hoe lang "Ingelogd blijven" duurt, in minuten: dertig dagen. Een
+            // kind dat via de kind-link binnenkomt blijft langer ingelogd, want
+            // dat heeft geen wachtwoord. Zie ChildCardController.
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 60 * 24 * 30),
         ],
     ],
 

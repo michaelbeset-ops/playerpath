@@ -734,7 +734,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                         <div>
                             <label for="password" class="block text-sm font-medium">Kies een wachtwoord</label>
                             <input id="password" v-model="form.password" type="password" autocomplete="new-password" :class="'mt-1 ' + invoer" />
-                            <p class="mt-1 text-xs text-muted-foreground">Minstens 8 tekens.</p>
+                            <p class="mt-1 text-xs text-muted-foreground">Minstens 10 tekens, met letters en cijfers.</p>
                             <InputError :message="fout('password')" />
                         </div>
                     </div>

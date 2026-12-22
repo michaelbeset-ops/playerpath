@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Settings;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Models\User;
+use App\Support\Security\AccountSecurity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,22 +22,34 @@ class ProfileController extends Controller
     public function edit(Request $request): Response
     {
         return Inertia::render('settings/Profile', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
-            'status' => $request->session()->get('status'),
+            'pendingEmail' => $request->user()->pending_email,
         ]);
     }
 
     /**
-     * Update the user's profile information.
+     * Naam en e-mailadres bijwerken.
+     *
+     * De naam geldt meteen. Een nieuw e-mailadres pas nadat het bevestigd is:
+     * met dat adres log je in en kies je een nieuw wachtwoord, dus een tikfout
+     * zou je account aan een vreemde geven. Zie EmailChangeController.
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
         // email_verified_at blijft staan: User kent geen MustVerifyEmail, en
         // platformbeheer leest die kolom als "account is geactiveerd". Leegmaken
         // zou een ingebruikgenomen account als nooit geactiveerd tonen.
-        $request->user()->fill($request->validated())->save();
+        $gebruiker = $request->user();
+        $gebruiker->fill($request->safe()->only('name'))->save();
 
-        return to_route('profile.edit');
+        $nieuw = $request->validated('email');
+
+        if ($nieuw === $gebruiker->email) {
+            return to_route('profile.edit')->with('status', 'Je gegevens zijn opgeslagen.');
+        }
+
+        app(AccountSecurity::class)->requestEmailChange($gebruiker, $nieuw);
+
+        return to_route('profile.edit')->with('status', "Bijna klaar: we hebben een link gestuurd naar {$nieuw}.");
     }
 
     /**

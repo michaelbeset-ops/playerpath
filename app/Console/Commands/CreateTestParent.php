@@ -11,7 +11,9 @@ use App\Support\Tenancy\Tenancy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 /**
  * Een ouderaccount om op je eigen telefoon mee te testen, ook op productie.
@@ -71,8 +73,10 @@ class CreateTestParent extends Command
         $email = Str::lower($this->option('email') ?: 'testouder-'.Str::lower(Str::random(6)).'@playerpath.nl');
         $wachtwoord = $this->option('wachtwoord') ?: Str::password(14, symbols: false);
 
-        if (mb_strlen($wachtwoord) < 8) {
-            $this->line('Kies een wachtwoord van minstens 8 tekens.');
+        $controle = Validator::make(['password' => $wachtwoord], ['password' => [Password::defaults()]], [], ['password' => 'Het wachtwoord']);
+
+        if ($controle->fails()) {
+            $this->line($controle->errors()->first());
 
             return self::FAILURE;
         }

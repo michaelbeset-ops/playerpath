@@ -2,11 +2,38 @@
 
 namespace Tests;
 
+use App\Models\Invitation;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Testing\TestResponse;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * Van gebruiker wisselen binnen één test.
+     *
+     * AuthenticateSession bewaart in de sessie bij welk wachtwoord hij hoort. In
+     * een test delen alle verzoeken één sessie; een andere gebruiker zou daar
+     * dus meteen uit vallen. In het echt is dat een andere browser.
+     */
+    public function be(Authenticatable $user, $guard = null)
+    {
+        $this->app['session']->forget('password_hash_web');
+
+        return parent::be($user, $guard);
+    }
+
+    /**
+     * Een werkende link voor deze uitnodiging. In de database staat alleen de
+     * hash, dus een test die de link wil openen maakt er een.
+     */
+    protected function linkToken(Invitation $uitnodiging): string
+    {
+        $uitnodiging->renewToken()->save();
+
+        return $uitnodiging->linkToken;
+    }
+
     /**
      * De props van een Inertia-pagina, voor als je er iets uit nodig hebt
      * (een ondertekende URL bijvoorbeeld) in plaats van er iets over te

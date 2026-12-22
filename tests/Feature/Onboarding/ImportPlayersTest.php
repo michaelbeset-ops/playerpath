@@ -7,6 +7,7 @@ use App\Models\Group;
 use App\Models\Player;
 use App\Models\School;
 use App\Models\User;
+use App\Support\Rating\AgeCategory;
 use App\Support\Tenancy\Tenancy;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,10 +42,10 @@ class ImportPlayersTest extends TestCase
         $writer = new Writer;
         $writer->openToFile($this->bestand);
         $writer->addRow(Row::fromValues(['Keepers', 'Team', 'Dag', '', 'Trainers']));
-        $writer->addRow(Row::fromValues(['Abe Schotanus', 'O12-1', 'Vrijdag 1', '', 'Aad Kattevilder']));
-        $writer->addRow(Row::fromValues(['Chelsea  Hep', 'MO14-1', 'zondag  2', '', 'Jim van Rijn']));
-        $writer->addRow(Row::fromValues(['Daley van der Hoeven', '', 'Zondag 2', '', '']));
-        $writer->addRow(Row::fromValues(['', '', '', '', 'Tom Ebens']));
+        $writer->addRow(Row::fromValues(['Bram Testman', 'O12-1', 'Vrijdag 1', '', 'Kees Voorbeeld']));
+        $writer->addRow(Row::fromValues(['Noor  Proef', 'MO14-1', 'zondag  2', '', 'Piet van Test']));
+        $writer->addRow(Row::fromValues(['Milan van der Proef', '', 'Zondag 2', '', '']));
+        $writer->addRow(Row::fromValues(['', '', '', '', 'Joost Demo']));
         $writer->close();
     }
 
@@ -61,22 +62,22 @@ class ImportPlayersTest extends TestCase
 
         $this->artisan('playerpath:importeer-spelers', ['school' => 'keepersschool-test', 'bestand' => $this->bestand])
             ->expectsOutputToContain('Nieuwe spelers: 3')
-            ->expectsOutputToContain('Daley van der Hoeven')
+            ->expectsOutputToContain('Milan van der Proef')
             ->assertSuccessful();
 
         app(Tenancy::class)->set($this->school);
 
-        $abe = Player::where('first_name', 'Abe')->firstOrFail();
-        $this->assertSame('Schotanus', $abe->last_name);
-        $this->assertSame('O12', $abe->age_category ?? \App\Support\Rating\AgeCategory::forBirthDate($abe->date_of_birth));
-        $this->assertSame('Hep', Player::where('first_name', 'Chelsea')->value('last_name'));
+        $bram = Player::where('first_name', 'Bram')->firstOrFail();
+        $this->assertSame('Testman', $bram->last_name);
+        $this->assertSame('O12', $bram->age_category ?? AgeCategory::forBirthDate($bram->date_of_birth));
+        $this->assertSame('Proef', Player::where('first_name', 'Noor')->value('last_name'));
 
         $zondag = Group::where('name', 'Zondag 2')->firstOrFail();
         $this->assertSame(2, $zondag->players()->count());
         $this->assertSame(1, Group::where('name', 'Vrijdag 1')->firstOrFail()->players()->count());
 
         $trainers = User::ofCurrentSchool()->role(Role::Trainer->value)->get();
-        $this->assertEqualsCanonicalizing(['Aad Kattevilder', 'Jim van Rijn', 'Tom Ebens'], $trainers->pluck('name')->all());
+        $this->assertEqualsCanonicalizing(['Kees Voorbeeld', 'Piet van Test', 'Joost Demo'], $trainers->pluck('name')->all());
         $this->assertTrue($trainers->every(fn (User $t) => $t->email === null && $t->email_verified_at === null));
 
         Notification::assertNothingSent();

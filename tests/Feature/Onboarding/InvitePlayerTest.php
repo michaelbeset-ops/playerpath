@@ -74,7 +74,7 @@ class InvitePlayerTest extends TestCase
 
         // Activeren: het account hoort bij dit spelersprofiel.
         auth()->logout();
-        $this->post('/uitnodiging/'.$uitnodiging->token, [
+        $this->post('/uitnodiging/'.$this->linkToken($uitnodiging), [
             'password' => 'Keeper-2026!',
             'password_confirmation' => 'Keeper-2026!',
         ])->assertRedirect();
@@ -86,7 +86,7 @@ class InvitePlayerTest extends TestCase
         // De ouder activeert daarna ook, en beide zijn gekoppeld.
         auth()->logout();
         $ouder = Invitation::where('email', 'marieke@voorbeeld.nl')->firstOrFail();
-        $this->post('/uitnodiging/'.$ouder->token, [
+        $this->post('/uitnodiging/'.$this->linkToken($ouder), [
             'password' => 'Ouder-2026!',
             'password_confirmation' => 'Ouder-2026!',
         ])->assertRedirect();

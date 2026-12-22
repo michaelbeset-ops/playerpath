@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\Role;
 use App\Models\School;
+use App\Models\User;
 use App\Support\Payments\DemoGateway;
 use App\Support\Payments\PaymentGateway;
 use Illuminate\Console\Command;
@@ -41,6 +43,10 @@ class CheckProduction extends Command
         $this->eis(config('app.locale') === 'nl', 'De taal staat op Nederlands', 'APP_LOCALE hoort nl te zijn.');
         $this->eis(config('app.timezone') === 'Europe/Amsterdam' || ! $productie, 'De tijdzone staat op Europe/Amsterdam', 'Anders staan trainingstijden er een uur naast.');
         $this->eis(! ($gateway instanceof DemoGateway && $productie), 'De demo-betaalprovider staat uit', 'PAYMENTS_DEMO=true op productie zet rekeningen op betaald zonder dat er geld binnenkomt.');
+
+        $this->eis(config('session.secure') || ! $productie, 'De inlogcookie gaat alleen over https', 'Zet SESSION_SECURE_COOKIE=true.');
+        $this->waarschuwing(config('session.encrypt') || ! $productie, 'Sessies worden versleuteld opgeslagen', 'Zet SESSION_ENCRYPT=true.');
+        $this->waarschuwing($this->beheerdersMetTweestaps(), 'Elke platformbeheerder gebruikt tweestapsverificatie', 'Een beheerder kan bij alle scholen. Zet het aan bij Instellingen → Beveiliging.');
 
         $this->eis($this->databaseBereikbaar(), 'De database is bereikbaar', 'Controleer de DB_-instellingen.');
         // file_exists en niet is_dir/is_link: op Windows maakt storage:link een
@@ -101,6 +107,15 @@ class CheckProduction extends Command
             DB::connection()->getPdo();
 
             return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function beheerdersMetTweestaps(): bool
+    {
+        try {
+            return User::role(Role::Platformbeheerder->value)->whereNull('two_factor_confirmed_at')->doesntExist();
         } catch (\Throwable) {
             return false;
         }

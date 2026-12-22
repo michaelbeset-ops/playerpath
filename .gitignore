@@ -21,3 +21,8 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Overzichten uit de app horen niet in git: daar staan mensen in.
+/*.xlsx
+/*.xls
+/*.csv

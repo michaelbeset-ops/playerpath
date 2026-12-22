@@ -2,6 +2,7 @@
 import { TransitionRoot } from '@headlessui/vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Camera, Check, ShieldAlert, UserRound } from 'lucide-vue-next';
+import { computed } from 'vue';
 
 import DeleteUser from '@/components/DeleteUser.vue';
 import InputError from '@/components/InputError.vue';
@@ -14,13 +15,10 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { type BreadcrumbItem, type SharedData, type User } from '@/types';
 
-interface Props {
-    mustVerifyEmail: boolean;
-    status?: string;
-    className?: string;
-}
-
-defineProps<Props>();
+defineProps<{
+    /** Een nieuw e-mailadres dat nog bevestigd moet worden. */
+    pendingEmail: string | null;
+}>();
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Instellingen', href: '/settings/profile' }];
 
@@ -30,11 +28,20 @@ const user = page.props.auth.user as User;
 const form = useForm({
     name: user.name,
     email: user.email,
+    current_password: '',
 });
+
+// Bij een ander adres vragen we om het wachtwoord: daarmee log je voortaan in.
+const anderAdres = computed(() => form.email.trim().toLowerCase() !== (user.email ?? ''));
 
 const submit = () => {
     form.patch(route('profile.update'), {
         preserveScroll: true,
+        // Het oude adres geldt nog; het nieuwe staat in de melding eronder.
+        onSuccess: () => {
+            form.email = user.email;
+            form.reset('current_password');
+        },
     });
 };
 </script>
@@ -72,20 +79,29 @@ const submit = () => {
                         <InputError :message="form.errors.email" />
                     </div>
 
-                    <div v-if="mustVerifyEmail && !user.email_verified_at" class="rounded-lg bg-secondary px-3 py-2 text-sm">
-                        Je e-mailadres is nog niet bevestigd.
-                        <Link
-                            :href="route('verification.send')"
-                            method="post"
-                            as="button"
-                            class="font-medium text-primary underline underline-offset-4"
-                        >
-                            Stuur de bevestigingsmail opnieuw.
-                        </Link>
-
-                        <p v-if="status === 'verification-link-sent'" class="mt-1 font-medium text-primary">
-                            We hebben een nieuwe bevestigingslink gestuurd.
+                    <div v-if="anderAdres" class="grid gap-2">
+                        <Label for="current_password">Je wachtwoord</Label>
+                        <Input id="current_password" v-model="form.current_password" type="password" class="h-11" autocomplete="current-password" />
+                        <p class="text-xs text-muted-foreground">
+                            We sturen een link naar je nieuwe adres. Tot je daarop klikt log je in met het oude.
                         </p>
+                        <InputError :message="form.errors.current_password" />
+                    </div>
+
+                    <div v-if="pendingEmail" class="rounded-lg bg-secondary px-3 py-2 text-sm">
+                        <p class="break-words">
+                            <strong class="font-medium">{{ pendingEmail }}</strong> wacht op bevestiging. Klik op de link in de mail.
+                        </p>
+                        <Link
+                            :href="route('profile.email.cancel')"
+                            method="delete"
+                            as="button"
+                            type="button"
+                            preserve-scroll
+                            class="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+                        >
+                            Toch niet wijzigen
+                        </Link>
                     </div>
 
                     <div class="flex items-center gap-4">

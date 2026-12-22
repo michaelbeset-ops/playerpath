@@ -3,10 +3,12 @@
 namespace App\Support\Platform;
 
 use App\Enums\Feature;
+use App\Http\Controllers\Platform\ImpersonationController;
 use App\Models\PlatformLog;
 use App\Models\School;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
  * Beheeracties vastleggen.
@@ -38,6 +40,39 @@ class PlatformAudit
             'school_name' => $school?->name,
             'action' => $action,
             'summary' => $summary,
+            'details' => $details === [] ? null : $details,
+            'ip_address' => $this->request->ip(),
+        ]);
+    }
+
+    /**
+     * Iets wat een gebruiker met zijn eigen account of met gegevens deed: zijn
+     * wachtwoord wijzigen, tweestapsverificatie uitzetten, een overzicht
+     * downloaden.
+     *
+     * Kijkt een beheerder mee, dan staat híj erbij en niet de gebruiker: op naam
+     * van een ander loggen wijst precies de verkeerde persoon aan.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    public function account(User $user, string $action, string $summary, array $details = []): PlatformLog
+    {
+        $meekijker = $this->request->hasSession()
+            ? User::find($this->request->session()->get(ImpersonationController::SESSIE)['admin_id'] ?? null)
+            : null;
+        $door = $meekijker ?? $user;
+
+        if ($meekijker !== null) {
+            $details['namens'] = $user->email;
+        }
+
+        return PlatformLog::create([
+            'admin_id' => $door->id,
+            'school_id' => $user->school_id,
+            'admin_email' => $door->email ?? 'onbekend',
+            'school_name' => $user->school?->name,
+            'action' => $action,
+            'summary' => Str::limit($summary, 250),
             'details' => $details === [] ? null : $details,
             'ip_address' => $this->request->ip(),
         ]);

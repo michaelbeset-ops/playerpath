@@ -217,7 +217,7 @@ class PlatformControlTest extends TestCase
 
         // Activeren kan nu, en logt meteen in als eigenaar.
         $this->app['auth']->forgetGuards();
-        $this->post('/uitnodiging/'.$uitnodiging->token, [
+        $this->post('/uitnodiging/'.$this->linkToken($uitnodiging), [
             'password' => 'Welkom-Goat-2026!',
             'password_confirmation' => 'Welkom-Goat-2026!',
         ])->assertRedirect('/dashboard');

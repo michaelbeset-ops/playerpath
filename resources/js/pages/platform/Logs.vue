@@ -37,7 +37,7 @@ const kleurVoor = (actie: string) => {
         return 'bg-destructive/10 text-destructive';
     }
 
-    if (actie === 'school.deactivated' || actie === 'user.deactivated' || actie === 'school.features') {
+    if (actie === 'school.deactivated' || actie === 'user.deactivated' || actie === 'school.features' || actie === 'account.2fa_off') {
         return 'bg-warning/10 text-warning';
     }
 
@@ -52,7 +52,9 @@ const kleurVoor = (actie: string) => {
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 class="text-2xl font-semibold tracking-tight">Logboek</h1>
-                <p class="text-sm text-muted-foreground">Wat je als beheerder hebt gedaan, en wanneer je in een school keek.</p>
+                <p class="text-sm text-muted-foreground">
+                    Wat er is beheerd, wat er aan accounts veranderde, wat er is gedownload en wanneer je in een school keek.
+                </p>
             </div>
 
             <select
@@ -69,7 +71,7 @@ const kleurVoor = (actie: string) => {
             <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
                 <p class="flex items-center gap-2 font-medium">
                     <ScrollText class="size-4 text-muted-foreground" />
-                    Beheeracties
+                    Gebeurtenissen
                 </p>
 
                 <div v-if="logs.length" class="mt-3 space-y-2">

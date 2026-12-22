@@ -7,6 +7,8 @@ use App\Models\School;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -26,13 +28,15 @@ class ProfileUpdateTest extends TestCase
 
     public function test_profile_information_can_be_updated()
     {
-        $user = User::factory()->create();
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'oud@example.com']);
 
         $response = $this
             ->actingAs($user)
             ->patch('/settings/profile', [
                 'name' => 'Test User',
                 'email' => 'test@example.com',
+                'current_password' => 'password',
             ]);
 
         $response
@@ -42,7 +46,9 @@ class ProfileUpdateTest extends TestCase
         $user->refresh();
 
         $this->assertSame('Test User', $user->name);
-        $this->assertSame('test@example.com', $user->email);
+        // Het nieuwe adres geldt pas na de bevestiging. Zie EmailChangeTest.
+        $this->assertSame('oud@example.com', $user->email);
+        $this->assertSame('test@example.com', $user->pending_email);
         // Geen MustVerifyEmail: de kolom betekent "geactiveerd" en blijft staan.
         $this->assertNotNull($user->email_verified_at);
     }
@@ -110,7 +116,7 @@ class ProfileUpdateTest extends TestCase
         $tweede->assignRole(Role::Eigenaar->value);
 
         $eigenaar->notifications()->create([
-            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'id' => (string) Str::uuid(),
             'type' => 'test',
             'data' => [],
         ]);

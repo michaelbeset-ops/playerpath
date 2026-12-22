@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Een profielfoto opslaan, vervangen of weghalen.
@@ -38,16 +39,17 @@ class ProfilePhoto
      */
     public function store(Model $model, UploadedFile $bestand, string $map): void
     {
+        // Eerst lezen, dan pas de oude weg: is dit geen foto, dan blijft de
+        // vorige staan.
+        $vierkant = $this->vierkant($bestand);
+
         $this->delete($model, save: false);
 
         $naam = $map.'/'.Str::random(40).'.jpg';
 
-        $vierkant = $this->vierkant($bestand);
-
         if ($vierkant === null) {
-            // Geen GD of een formaat dat we niet kunnen lezen: dan maar
-            // ongewijzigd bewaren. Een foto die er scheef op staat is beter
-            // dan een foutmelding waar de gebruiker niets mee kan.
+            // Een server zonder GD: dan maar ongewijzigd bewaren. Een foto die
+            // er scheef op staat is beter dan helemaal geen foto.
             $model->photo_path = $bestand->store($map, 'public');
             $model->save();
 
@@ -92,8 +94,10 @@ class ProfilePhoto
 
         $bron = @imagecreatefromstring($inhoud);
 
+        // Kunnen we hem niet openen, dan is het geen foto die we willen bewaren
+        // en tonen. Alleen zonder GD (hierboven) gaat het origineel door.
         if ($bron === false) {
-            return null;
+            throw ValidationException::withMessages(['photo' => 'Deze foto kunnen we niet lezen. Probeer een jpg of png.']);
         }
 
         $breedte = imagesx($bron);

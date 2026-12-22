@@ -54,6 +54,7 @@ const submit = () => {
                         autofocus
                         placeholder="Nieuw wachtwoord"
                     />
+                    <p class="text-xs text-muted-foreground">Minstens 10 tekens, met letters en cijfers.</p>
                     <InputError :message="form.errors.password" />
                 </div>
 

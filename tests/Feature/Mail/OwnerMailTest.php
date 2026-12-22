@@ -44,7 +44,7 @@ class OwnerMailTest extends TestCase
     {
         $uitnodiging = app(SendInvitation::class)->handle($this->school, 'Rob', 'rob@rob.nl', Role::Eigenaar->value, send: false);
 
-        $mail = (new Uitnodiging($uitnodiging))->toMail(new AnonymousNotifiable);
+        $mail = (new Uitnodiging($uitnodiging, 'voorbeeldtoken'))->toMail(new AnonymousNotifiable);
 
         $this->assertSame(config('app.name'), $mail->from[1]);
         $this->assertSame([], $mail->replyTo);
@@ -63,7 +63,7 @@ class OwnerMailTest extends TestCase
     {
         $uitnodiging = app(SendInvitation::class)->handle($this->school, 'Anna', 'anna@voorbeeld.nl', Role::Ouder->value, send: false);
 
-        $mail = (new Uitnodiging($uitnodiging))->toMail(new AnonymousNotifiable);
+        $mail = (new Uitnodiging($uitnodiging, 'voorbeeldtoken'))->toMail(new AnonymousNotifiable);
 
         $this->assertSame('Keepersschool Rob', $mail->from[1]);
         $this->assertSame('info@rob.nl', $mail->replyTo[0][0]);

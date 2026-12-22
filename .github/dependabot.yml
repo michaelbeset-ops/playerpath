@@ -1,0 +1,32 @@
+# Wekelijks nieuwe versies van de pakketten, gebundeld per soort. Een verse
+# versie wacht vijf dagen: een besmet pakket is meestal binnen een paar dagen
+# ontdekt. Beveiligingsupdates wachten niet.
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      php:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      javascript:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      actions:
+        update-types: [minor, patch]

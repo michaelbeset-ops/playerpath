@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\Exports\Export;
 use App\Support\Exports\ExportRegistry;
 use App\Support\Exports\ExportWriter;
+use App\Support\Platform\PlatformAudit;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -59,6 +60,8 @@ class ExportController extends Controller
         ]);
 
         $export = $this->registry->find($key);
+
+        app(PlatformAudit::class)->account($request->user(), 'export.downloaded', "Overzicht gedownload: {$export->title()}");
 
         return $this->writer->download($export, $validated['format'] ?? 'xlsx', [
             'from' => $export->supportsDateRange() ? ($validated['from'] ?? null) : null,
