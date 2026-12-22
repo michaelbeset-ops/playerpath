@@ -2604,7 +2604,7 @@ val je al op de rol af, met een 404 die niets uitlegt.
 
 ### Basis en uitbreidingen (was: Pakketten)
 
-Sinds december 2026 is er **één basis** (`App\Enums\Package::Basis`, €59 per
+Sinds december 2026 is er **één basis** (`App\Enums\Package::Basis`, €70 per
 maand excl. btw) en zet een school er **uitbreidingen** bij
 (`App\Enums\Addon`, opgeslagen in `schools.addons` als sleutel => aantal):
 Spelerskaarten (€15, zet `Feature::Ontwikkeling` aan), Eigen logo en kleuren

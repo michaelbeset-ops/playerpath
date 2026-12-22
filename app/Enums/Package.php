@@ -48,7 +48,7 @@ enum Package: string
     public function priceCents(): int
     {
         return match ($this) {
-            self::Basis => 5900,
+            self::Basis => 7000,
         };
     }
 
