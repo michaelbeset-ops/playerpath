@@ -19,6 +19,14 @@ class Player extends Model
     /** @use HasFactory<PlayerFactory> */
     use BelongsToSchool, HasFactory;
 
+    /**
+     * De twee sleutels die zonder wachtwoord toegang geven: nooit vanzelf mee in
+     * een array of JSON. Wie ze mag zien bouwt de link zelf.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['share_token', 'child_token'];
+
     protected $fillable = [
         'user_id',
         'first_name',

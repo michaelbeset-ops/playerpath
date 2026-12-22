@@ -16,6 +16,14 @@ class School extends Model
     /** @use HasFactory<SchoolFactory> */
     use HasFactory;
 
+    /**
+     * Interne notities en contactgegevens van de klant: nooit vanzelf mee in een
+     * array of JSON. Wie ze nodig heeft (platformbeheer) vraagt ze los op.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['notes', 'contact_name', 'contact_email', 'contact_phone'];
+
     protected $fillable = [
         'name',
         'slug',
