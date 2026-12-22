@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Enrollments;
 
+use App\Actions\Payments\GeneratePayments;
 use App\Enums\EnrollmentStatus;
 use App\Enums\Feature;
 use App\Enums\PaymentStatus;
@@ -133,6 +134,33 @@ class LifecycleTest extends TestCase
 
         // Annuleren is definitief.
         $this->actingAs($ouder)->post('/billing/inschrijvingen/'.$inschrijving->id.'/annuleren')->assertSessionHasErrors('enrollment');
+    }
+
+    /**
+     * Annuleren stopte het abonnement, maar een rekening voor de volgende
+     * maand bleef open staan, met herinneringen erachteraan.
+     */
+    public function test_annuleren_laat_geen_rekening_voor_een_volgende_periode_open(): void
+    {
+        app(Tenancy::class)->set($this->school);
+        $this->blok->update(['starts_on' => null, 'ends_on' => null, 'type' => 'doorlopend', 'stops_at_end' => false]);
+        $this->blok->syncPaymentOptions([['type' => 'abonnement', 'amount_cents' => 3000, 'interval' => 'monthly']]);
+        $optie = $this->blok->paymentOptions()->firstOrFail();
+        app(Tenancy::class)->forget();
+
+        $inschrijving = $this->bevestigdeInschrijving($optie->id);
+        app(Tenancy::class)->set($this->school);
+        $abonnement = Subscription::firstOrFail();
+        $lopend = $abonnement->payments()->sole();
+        [$volgende] = app(GeneratePayments::class)->handle($abonnement, CarbonImmutable::parse('2026-10-01'));
+
+        $this->travelTo(CarbonImmutable::parse('2026-09-20'));
+        Notification::fake();
+        $this->actingAs($inschrijving->guardian)->post('/billing/inschrijvingen/'.$inschrijving->id.'/annuleren')->assertSessionHasNoErrors();
+
+        $this->assertSame(PaymentStatus::Cancelled, $volgende->refresh()->status);
+        // De lopende maand is afgenomen; die blijft staan.
+        $this->assertSame(PaymentStatus::Open, $lopend->refresh()->status);
     }
 
     public function test_vlak_voor_de_start_houdt_de_school_haar_percentage_in(): void
