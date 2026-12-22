@@ -47,7 +47,7 @@ class EnrollmentSettingsController extends Controller
      * een school die na het instellen denkt "zo werk ik niet" moet niet gaan
      * zoeken, maar iemand aan de lijn krijgen.
      */
-    public const SUPPORT_PHONE = '06 43 43 00 03';
+    public const SUPPORT_PHONE = '06 43 12 52 45';
 
     public function index(Request $request): Response|RedirectResponse
     {

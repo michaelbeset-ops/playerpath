@@ -89,7 +89,7 @@ class ShowcaseSeeder extends Seeder
             'slug' => self::SLUG,
             'contact_name' => 'Michael Beset',
             'contact_email' => 'info@playerpath.nl',
-            'contact_phone' => '06 43 43 00 03',
+            'contact_phone' => '06 43 12 52 45',
         ]);
 
         $eigenaar = $this->eigenaar = $this->account($school, 'Michael Beset', 'eigenaar@playerpath.nl', Role::Eigenaar);
