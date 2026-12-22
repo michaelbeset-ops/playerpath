@@ -369,4 +369,15 @@ class ProductTest extends TestCase
                 ->where('purchases.0.name', '10-rittenkaart')
             );
     }
+
+    /**
+     * Zonder type krijgt een aanbod een type dat de app kent. De oude
+     * standaardwaarde `abonnement` gaf een 500 op elk scherm dat het las.
+     */
+    public function test_een_aanbod_zonder_type_krijgt_een_geldig_type(): void
+    {
+        $product = Product::create(['name' => 'Zonder type', 'amount_cents' => 1000]);
+
+        $this->assertSame(ProductType::Doorlopend, $product->fresh()->type);
+    }
 }
