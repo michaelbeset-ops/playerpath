@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DashboardWidget;
+use App\Enums\Feature;
 use App\Models\Group;
 use App\Models\Player;
 use App\Models\Training;
@@ -17,6 +18,7 @@ use App\Support\Dashboard\SetupChecklist;
 use App\Support\Dashboard\Signal;
 use App\Support\Dashboard\TrainerDashboard;
 use App\Support\Dashboard\WidgetRegistry;
+use App\Support\Features\Features;
 use App\Support\Goals\GoalProgress;
 use App\Support\Money\Money;
 use App\Support\Payments\BillingOverview;
@@ -97,7 +99,12 @@ class DashboardController extends Controller
         // Een speler met een eigen inlog ziet alleen zichzelf: de kaart, de
         // voortgang en de volgende training. Inschrijven en betalen zijn van
         // zijn ouders.
-        if ($user->isSpeler() && ! $user->isOuder()) {
+        //
+        // Die kaart en voortgang zijn de uitbreiding Spelerskaarten. Heeft de
+        // school alleen de basis, dan krijgt de speler hetzelfde praktische
+        // scherm als een ouder: trainingen en berichten, zonder kaart.
+        if ($user->isSpeler() && ! $user->isOuder()
+            && Features::enabledFor($user->school, Feature::Ontwikkeling)) {
             return $this->voorSpeler($user, Player::findOrFail($eigenSpelers[0]));
         }
 

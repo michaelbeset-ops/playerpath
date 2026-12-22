@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFeatures } from '@/composables/useFeatures';
 import { useGrading } from '@/lib/grade';
 import { Link } from '@inertiajs/vue3';
 import { CalendarPlus, CheckSquare, ClipboardList, MapPin, Sparkles, Users } from 'lucide-vue-next';
@@ -33,6 +34,8 @@ defineProps<{ data: MijnTraining[] }>();
 
 // Bij de inzetkaart geef je na de training inzet in plaats van rapporten.
 const { inzet } = useGrading();
+// Rapporten en inzet zijn de uitbreiding Spelerskaarten; zonder die blijft alleen het afvinken.
+const { ontwikkeling } = useFeatures();
 </script>
 
 <template>
@@ -94,7 +97,7 @@ const { inzet } = useGrading();
                 </div>
 
                 <!-- De twee dingen die je na een training doet, direct bij de hand -->
-                <div v-if="training.hasStarted && !training.cancelled" class="mt-3 grid grid-cols-2 gap-2">
+                <div v-if="training.hasStarted && !training.cancelled" class="mt-3 grid gap-2" :class="ontwikkeling ? 'grid-cols-2' : 'grid-cols-1'">
                     <Link
                         :href="'/trainings/' + training.id"
                         class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2 text-xs font-medium transition hover:border-primary"
@@ -103,6 +106,7 @@ const { inzet } = useGrading();
                         Aanwezigheid
                     </Link>
                     <Link
+                        v-if="ontwikkeling"
                         :href="'/trainings/' + training.id + (inzet ? '/inzet' : '/rapporten')"
                         class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 text-xs font-semibold text-primary-foreground transition hover:opacity-90"
                     >

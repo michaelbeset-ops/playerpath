@@ -111,6 +111,14 @@ class WidgetRegistry
 
         $zichtbaar = array_filter($rijen, fn (array $rij) => $this->available($user, $rij['widget']));
 
+        // De standaard is ontworpen voor een school met alles aan. Valt er een
+        // tegel weg (geen Spelerskaarten, geen Betalingen, de inzetkaart), dan
+        // schuift de rest aan in plaats van een gat te laten. Een opgeslagen
+        // indeling blijft precies zoals hij is neergezet.
+        if (! is_array($opgeslagen)) {
+            $zichtbaar = $this->sluitAan(array_values($zichtbaar));
+        }
+
         return array_values(array_map(fn (array $rij) => [
             'key' => $rij['widget']->value,
             'size' => $rij['w'],
@@ -123,6 +131,99 @@ class WidgetRegistry
             // Twee naast elkaar op een telefoon, of over de volle breedte.
             'compact' => $rij['widget']->mobileCompact(),
         ], $zichtbaar));
+    }
+
+    /**
+     * Zet de tegels opnieuw neer, rij voor rij, in dezelfde volgorde.
+     *
+     * Elke tegel houdt zijn standaardbreedte tot de rij vol is; daarna vult
+     * elke rij met de toegestane breedtes de twaalf kolommen op, zo dicht
+     * mogelijk bij de standaard. Met alles aan levert dit precies de
+     * standaardindeling op.
+     *
+     * @param  list<array{widget: DashboardWidget, x: int, y: int, w: int}>  $rijen
+     * @return list<array{widget: DashboardWidget, x: int, y: int, w: int}>
+     */
+    protected function sluitAan(array $rijen): array
+    {
+        $regels = [];
+        $regel = [];
+        $breedte = 0;
+
+        foreach ($rijen as $rij) {
+            if ($regel !== [] && $breedte + $rij['w'] > self::KOLOMMEN) {
+                $regels[] = $regel;
+                $regel = [];
+                $breedte = 0;
+            }
+
+            $regel[] = $rij;
+            $breedte += $rij['w'];
+        }
+
+        if ($regel !== []) {
+            $regels[] = $regel;
+        }
+
+        $uit = [];
+        $y = 0;
+
+        foreach ($regels as $regel) {
+            $breedtes = $this->vulRegel($regel);
+            $x = 0;
+
+            foreach ($regel as $i => $rij) {
+                $uit[] = ['widget' => $rij['widget'], 'x' => $x, 'y' => $y, 'w' => $breedtes[$i]];
+                $x += $breedtes[$i];
+            }
+
+            $y += max(array_map(fn (array $rij) => $rij['widget']->height(), $regel));
+        }
+
+        return $uit;
+    }
+
+    /**
+     * De breedtes voor één rij die samen de twaalf kolommen vullen, zo dicht
+     * mogelijk bij de standaard. Lukt dat niet, dan blijven de standaarden.
+     *
+     * @param  list<array{widget: DashboardWidget, x: int, y: int, w: int}>  $regel
+     * @return list<int>
+     */
+    protected function vulRegel(array $regel): array
+    {
+        $standaard = array_map(fn (array $rij) => $rij['w'], $regel);
+        $beste = null;
+        $besteAfstand = PHP_INT_MAX;
+
+        $probeer = function (int $i, array $gekozen) use (&$probeer, $regel, $standaard, &$beste, &$besteAfstand): void {
+            if ($i === count($regel)) {
+                if (array_sum($gekozen) !== self::KOLOMMEN) {
+                    return;
+                }
+
+                $afstand = 0;
+
+                foreach ($gekozen as $j => $w) {
+                    $afstand += abs($w - $standaard[$j]);
+                }
+
+                if ($afstand < $besteAfstand) {
+                    $beste = $gekozen;
+                    $besteAfstand = $afstand;
+                }
+
+                return;
+            }
+
+            foreach ($regel[$i]['widget']->sizes() as $w) {
+                $probeer($i + 1, [...$gekozen, $w]);
+            }
+        };
+
+        $probeer(0, []);
+
+        return $beste ?? $standaard;
     }
 
     /**

@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Onboarding;
 
+use App\Enums\Feature;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
+use App\Support\Features\Features;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -25,6 +27,12 @@ class PhotoPromptController extends Controller
     public function show(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
+
+        // De foto is voor de spelerskaart. Zonder de uitbreiding Spelerskaarten
+        // is er geen kaart, en dan is dit scherm een omweg naar het dashboard.
+        if (! Features::enabledFor($user->school, Feature::Ontwikkeling)) {
+            return redirect()->route('dashboard')->with('status', session('status'));
+        }
 
         $spelers = match (true) {
             $user->isOuder() => $user->children()->active()->orderBy('first_name')->get(),

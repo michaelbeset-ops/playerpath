@@ -159,7 +159,12 @@ const bewaar = (stap: number) => {
     // Niet via de Inertia-router: die breekt dit verzoek af zodra "Volgende"
     // meteen naar het volgende scherm navigeert, en dan wist de server nooit
     // waar je was. Een los verzoek met keepalive overleeft de navigatie.
-    const token = decodeURIComponent(document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.split('=')[1] ?? '');
+    const token = decodeURIComponent(
+        document.cookie
+            .split('; ')
+            .find((c) => c.startsWith('XSRF-TOKEN='))
+            ?.split('=')[1] ?? '',
+    );
 
     fetch('/onboarding/rondleiding/stap', {
         method: 'POST',
@@ -293,7 +298,13 @@ watch(bezig, (nu, eerst) => {
     <Teleport to="body">
         <template v-if="bezig && huidige">
             <!-- ===== Het welkom, één keer, in het midden ===== -->
-            <div v-if="welkom" class="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/60 p-3 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Welkom">
+            <div
+                v-if="welkom"
+                class="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/60 p-3 sm:items-center sm:p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Welkom"
+            >
                 <div class="w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-2xl sm:p-7">
                     <p class="text-xs font-semibold uppercase tracking-widest text-primary">Welkom</p>
                     <h2 class="mt-1 text-2xl font-semibold leading-tight">Welkom, {{ schoolNaam }}</h2>
@@ -303,36 +314,53 @@ watch(bezig, (nu, eerst) => {
 
                     <ol class="mt-4 space-y-3">
                         <li class="flex gap-3">
-                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
+                            <span
+                                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                                >1</span
+                            >
                             <p class="text-sm leading-relaxed">
-                                <span class="font-medium">Er staat al iets.</span> Vier voorbeeldspelers, een groep, drie trainingen en een aanbod, zodat je meteen ziet
-                                hoe het werkt. Ze staan overal met het label "voorbeeld" en gaan straks vanzelf weg.
+                                <span class="font-medium">Er staat al iets.</span> Vier voorbeeldspelers, een groep, drie trainingen en een aanbod,
+                                zodat je meteen ziet hoe het werkt. Ze staan overal met het label "voorbeeld" en gaan straks vanzelf weg.
                             </p>
                         </li>
                         <li class="flex gap-3">
-                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>
+                            <span
+                                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                                >2</span
+                            >
                             <p class="text-sm leading-relaxed">
-                                <span class="font-medium">De rondleiding.</span> Een kaartje rechtsonder loopt met je mee door de app: wat je ziet en wat je ermee
-                                doet, ook hoe ouders zich inschrijven en betalen. Je kunt intussen gewoon overal klikken.
+                                <span class="font-medium">De rondleiding.</span> Een kaartje rechtsonder loopt met je mee door de app: wat je ziet en
+                                wat je ermee doet, ook hoe ouders zich inschrijven en betalen. Je kunt intussen gewoon overal klikken.
                             </p>
                         </li>
                         <li class="flex gap-3">
-                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">3</span>
+                            <span
+                                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                                >3</span
+                            >
                             <p class="text-sm leading-relaxed">
-                                <span class="font-medium">Je eigen school inrichten.</span> Naam en logo, je aanbod, hoe je int, je groepen en trainers. Tien
-                                korte vragen, elk met een goede standaard.
+                                <span class="font-medium">Je eigen school inrichten.</span> Naam en logo, je aanbod, hoe je int, je groepen en
+                                trainers. Een paar korte vragen, elk met een goede standaard.
                             </p>
                         </li>
                         <li class="flex gap-3">
-                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">4</span>
+                            <span
+                                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                                >4</span
+                            >
                             <p class="text-sm leading-relaxed">
-                                <span class="font-medium">De startlijst.</span> Wat er dan nog moet: je eerste speler, training en rapport. Daarna draait je school.
+                                <span class="font-medium">De startlijst.</span> Wat er dan nog moet: je eerste groep, speler en training, en je aanbod
+                                online. Daarna draait je school.
                             </p>
                         </li>
                     </ol>
 
                     <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <button type="button" class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm text-muted-foreground transition hover:text-foreground" @click="stop">
+                        <button
+                            type="button"
+                            class="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm text-muted-foreground transition hover:text-foreground"
+                            @click="stop"
+                        >
                             Nu even niet
                         </button>
                         <button
@@ -363,7 +391,7 @@ watch(bezig, (nu, eerst) => {
             <!-- ===== Op het scherm van de stap, ingeklapt: een smal balkje ===== -->
             <div
                 v-if="opHetScherm && ingeklapt"
-                class="fixed inset-x-3 bottom-[calc(var(--pp-tabbar)+0.75rem)] z-50 flex items-center gap-3 rounded-xl border border-border bg-card p-2 pl-4 shadow-lg sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96"
+                class="fixed inset-x-3 bottom-[calc(var(--pp-tabbar)+0.75rem)] z-50 flex items-center gap-3 rounded-xl border border-border bg-card p-2 pl-4 shadow-lg sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96"
             >
                 <Compass class="size-5 shrink-0 text-primary" />
                 <span class="min-w-0 flex-1 text-sm">
@@ -383,17 +411,23 @@ watch(bezig, (nu, eerst) => {
             <!-- ===== Op het scherm van de stap: het kaartje ===== -->
             <div
                 v-else-if="opHetScherm && !welkom"
-                class="fixed inset-x-3 bottom-[calc(var(--pp-tabbar)+0.75rem)] z-50 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[24rem]"
+                class="fixed inset-x-3 bottom-[calc(var(--pp-tabbar)+0.75rem)] z-50 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[24rem]"
                 :class="{ 'pp-tour-wijs': wijs }"
                 role="complementary"
                 aria-label="Rondleiding"
             >
                 <!-- Net na het welkom: even zeggen dat dít het kaartje is. -->
-                <div v-if="wijs" class="pp-tour-wijzer absolute -top-12 right-2 flex items-center gap-2 rounded-full bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground shadow-lg">
+                <div
+                    v-if="wijs"
+                    class="pp-tour-wijzer absolute -top-12 right-2 flex items-center gap-2 rounded-full bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground shadow-lg"
+                >
                     Hier loopt de rondleiding met je mee
                     <ArrowDownRight class="size-4" />
                 </div>
-                <div class="max-h-[60vh] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl sm:max-h-[calc(100vh-6rem)]" :class="{ 'ring-4 ring-primary/50': wijs }">
+                <div
+                    class="max-h-[60vh] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl sm:max-h-[calc(100vh-6rem)]"
+                    :class="{ 'ring-4 ring-primary/50': wijs }"
+                >
                     <div class="p-4 sm:p-5">
                         <div class="flex items-center justify-between gap-2">
                             <p class="tabular text-xs font-medium text-muted-foreground">Stap {{ index + 1 }} van {{ stappen.length }}</p>
@@ -467,7 +501,7 @@ watch(bezig, (nu, eerst) => {
             <!-- ===== Op een ander scherm dan de stap: terug aanbieden ===== -->
             <div
                 v-else-if="!welkom"
-                class="fixed inset-x-3 bottom-[calc(var(--pp-tabbar)+0.75rem)] z-50 flex items-center gap-3 rounded-xl border border-border bg-card p-2 pl-4 shadow-lg sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96"
+                class="fixed inset-x-3 bottom-[calc(var(--pp-tabbar)+0.75rem)] z-50 flex items-center gap-3 rounded-xl border border-border bg-card p-2 pl-4 shadow-lg sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96"
             >
                 <Compass class="size-5 shrink-0 text-primary" />
                 <span class="min-w-0 flex-1 text-sm">

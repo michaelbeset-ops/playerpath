@@ -201,7 +201,11 @@ class SeedDemoData
 
     protected function trainingen(Group $groep, Location $locatie, ?User $trainer): void
     {
-        foreach ([2, 9] as $dagen) {
+        // Eén van gisteren en één van volgende week. De rondleiding laat op
+        // die van gisteren zien hoe je afvinkt en een rapport invult: dat kan
+        // pas als een training begonnen is, en op een training die nog moet
+        // komen bleef de rondleiding hangen ("Deze training moet nog beginnen").
+        foreach ([-1, 6] as $dagen) {
             $training = $this->maak(Training::class, [
                 'group_id' => $groep->id,
                 'starts_at' => now()->addDays($dagen)->setTime(18, 0),

@@ -2,8 +2,9 @@
 
 namespace App\Support\Dashboard;
 
-use App\Support\Rating\RatingSettings;
+use App\Enums\Feature;
 use App\Enums\Role;
+use App\Models\EffortRating;
 use App\Models\Group;
 use App\Models\Invitation;
 use App\Models\Location;
@@ -13,7 +14,9 @@ use App\Models\Report;
 use App\Models\Training;
 use App\Models\User;
 use App\Support\Enrollment\EnrollmentSettings;
+use App\Support\Features\Features;
 use App\Support\Onboarding\OnboardingState;
+use App\Support\Rating\RatingSettings;
 use App\Support\Tenancy\Tenancy;
 
 /**
@@ -32,9 +35,11 @@ use App\Support\Tenancy\Tenancy;
  *    speler toe" gaat over jóuw eerste speler. Zou het voorbeeld meetellen, dan
  *    is je school af zonder dat je iets hebt gedaan, en heeft de lijst niets
  *    gezegd. Vandaar `real()` overal.
- * 2. **Het eerste rapport is het belangrijkste moment** en staat daarom
- *    gemarkeerd: dat is waar een lege kaart een spelerskaart wordt en een ouder
- *    voor het eerst iets ziet. Zonder dat ene rapport is de rest administratie.
+ * 2. **Het aanbod online is het belangrijkste moment** en staat daarom
+ *    gemarkeerd: vanaf dan schrijven ouders zich zelf in en betalen ze in de
+ *    app. Dat is waar PlayerPath een school werk uit handen neemt. De
+ *    spelerskaart is een uitbreiding; het eerste rapport staat alleen in de
+ *    lijst als de school die heeft, en dan achteraan.
  * 3. **Hij verdwijnt als hij af is**, met één felicitatie, en komt daarna nooit
  *    terug. Een checklist die blijft hangen nadat je klaar bent, leer je negeren.
  * 4. **Wegklikken mag, en is terug te halen.** Anders is de enige manier om van
@@ -47,7 +52,10 @@ use App\Support\Tenancy\Tenancy;
  */
 class SetupChecklist
 {
-    public function __construct(protected Tenancy $tenancy) {}
+    public function __construct(
+        protected Tenancy $tenancy,
+        protected Features $features,
+    ) {}
 
     /**
      * @return array<string, mixed>|null null als de school draait of hem wegklikte
@@ -98,7 +106,7 @@ class SetupChecklist
     {
         $stand = OnboardingState::for($school);
 
-        return [
+        return array_values(array_filter([
             [
                 'key' => 'school',
                 'title' => 'Vul je schoolgegevens in',
@@ -141,42 +149,48 @@ class SetupChecklist
                 'action' => 'Training inplannen',
                 'done' => Training::query()->real()->exists(),
             ],
-            RatingSettings::for($school)->usesEffort() ? [
-                'key' => 'report',
-                // Bij de inzetkaart is het eerste moment de eerste inzetpunten.
+            // Het moment waarop de school geld en aanmeldingen gaat ontvangen,
+            // en dus als enige gemarkeerd. Achter Betalingen: zonder die
+            // functie bestaat /aanbod niet.
+            $this->features->enabled(Feature::Betalingen, $school) ? [
+                'key' => 'product',
                 'highlight' => true,
-                'title' => 'Geef je eerste inzetpunten',
-                'body' => 'Na een training tik je per kind aan of het er was, hoe hard het werkte en hoe het luisterde. Dan groeit de kaart, en zien ouders wat er gebeurt.',
-                'href' => '/trainings/mijn',
-                'action' => 'Inzet geven',
-                'done' => \App\Models\EffortRating::query()->real()->exists(),
-            ] : [
-                'key' => 'report',
-                // Het moment waar alles op draait, en dus als enige gemarkeerd.
-                'highlight' => true,
-                'title' => 'Vul je eerste rapport in',
-                'body' => 'Dit is waar het om gaat: na dit rapport heeft een speler een kaart, en zien ouders wat er gebeurt.',
-                'href' => '/reports',
-                'action' => 'Rapport invullen',
-                'done' => Report::query()->real()->exists(),
-            ],
+                'title' => 'Zet je aanbod online',
+                'body' => 'Een blok, een abonnement, een kamp of een proefles. Daarmee schrijven ouders zich online in en betalen ze meteen; jij hoeft niets meer na te lopen.',
+                'href' => '/aanbod',
+                'action' => 'Aanbod aanmaken',
+                'done' => Product::query()->real()->exists(),
+            ] : null,
             [
                 'key' => 'guardian',
                 'title' => 'Nodig een ouder uit',
-                'body' => 'Vanaf dat moment ziet een ouder de kaart van zijn kind. Dat is wat je verkoopt.',
+                'body' => 'Vanaf dat moment ziet een ouder de trainingen van zijn kind, krijgt hij je berichten en betaalt hij in de app.',
                 'href' => '/clients',
                 'action' => 'Ouder uitnodigen',
                 'done' => $this->uitgenodigd(Role::Ouder),
             ],
-            [
-                'key' => 'product',
-                'title' => 'Maak je eerste aanbod aan',
-                'body' => 'Een blok, een abonnement of een kamp. Daarmee kunnen ouders zich online inschrijven.',
-                'href' => '/aanbod',
-                'action' => 'Aanbod aanmaken',
-                'done' => Product::query()->real()->exists(),
-            ],
-        ];
+            // De uitbreiding Spelerskaarten: alleen voor scholen die hem hebben,
+            // en achteraan. Zonder de uitbreiding is /reports een 404.
+            ...match (true) {
+                ! $this->features->enabled(Feature::Ontwikkeling, $school) => [],
+                RatingSettings::for($school)->usesEffort() => [[
+                    'key' => 'report',
+                    'title' => 'Geef je eerste inzetpunten',
+                    'body' => 'Na een training tik je per kind aan of het er was, hoe hard het werkte en hoe het luisterde. Dan groeit de spelerskaart, en zien ouders wat er gebeurt.',
+                    'href' => '/trainings/mijn',
+                    'action' => 'Inzet geven',
+                    'done' => EffortRating::query()->real()->exists(),
+                ]],
+                default => [[
+                    'key' => 'report',
+                    'title' => 'Vul je eerste rapport in',
+                    'body' => 'Na dit rapport heeft een speler een spelerskaart, en zien ouders hoe hun kind vooruitgaat.',
+                    'href' => '/reports',
+                    'action' => 'Rapport invullen',
+                    'done' => Report::query()->real()->exists(),
+                ]],
+            },
+        ]));
     }
 
     /**

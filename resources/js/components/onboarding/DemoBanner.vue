@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFeatures } from '@/composables/useFeatures';
 import { router } from '@inertiajs/vue3';
 import { FlaskConical, Trash2 } from 'lucide-vue-next';
 import { ref } from 'vue';
@@ -19,6 +20,7 @@ import { ref } from 'vue';
 defineProps<{ compact?: boolean }>();
 
 const open = ref(false);
+const { ontwikkeling } = useFeatures();
 const bezig = ref(false);
 
 const verwijder = () => {
@@ -44,8 +46,8 @@ const verwijder = () => {
                 <div class="min-w-0">
                     <p class="text-sm font-medium">Je kijkt naar voorbeelddata</p>
                     <p class="text-xs text-muted-foreground">
-                        Vier spelers met rapporten, twee trainingen, een aanbod en een bericht - zodat je meteen ziet hoe het werkt. Ze staan overal
-                        met het label <span class="font-medium">voorbeeld</span> erbij.
+                        Vier spelers, twee trainingen, een aanbod en een bericht - zodat je meteen ziet hoe het werkt. Ze staan overal met het label
+                        <span class="font-medium">voorbeeld</span> erbij.
                     </p>
                 </div>
             </div>
@@ -69,8 +71,8 @@ const verwijder = () => {
                 <div class="relative w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl">
                     <p class="text-lg font-semibold">Voorbeelddata verwijderen?</p>
                     <p class="mt-2 text-sm text-muted-foreground">
-                        De vier voorbeeldspelers gaan weg, met hun rapporten en spelerskaarten. Ook de voorbeeldgroep, de twee trainingen, het
-                        voorbeeldaanbod, de locatie en het bericht verdwijnen.
+                        De vier voorbeeldspelers gaan weg{{ ontwikkeling ? ', met hun rapporten en spelerskaarten' : '' }}. Ook de voorbeeldgroep, de
+                        twee trainingen, het voorbeeldaanbod, de locatie en het bericht verdwijnen.
                     </p>
                     <p class="mt-2 text-sm text-muted-foreground">Wat je zelf hebt toegevoegd blijft staan. Dit kun je niet terugdraaien.</p>
 
