@@ -54,15 +54,18 @@ class PlayerCardController extends Controller
             ] : null,
             'canReport' => auth()->user()->can('createReport', $player),
             'goals' => $inzet ? [] : $this->goals->forPlayer($player),
+            // De links zelf alleen voor wie mag delen. Ook voor wie de kaart
+            // wel mag zien (een trainer, het kind) stonden ze in de paginabron,
+            // en met de kind-link log je zonder wachtwoord in als het kind.
             'share' => [
-                'can' => auth()->user()->can('share', $player),
-                'url' => $player->isShared() ? route('players.shared', $player->share_token) : null,
+                'can' => $magDelen = auth()->user()->can('share', $player),
+                'url' => $magDelen && $player->isShared() ? route('players.shared', $player->share_token) : null,
             ],
             // De kind-link: dezelfde poort als delen (eigenaar en ouders),
             // want ook hier beslis je wie de kaart zonder inlog te zien krijgt.
             'childLink' => [
-                'can' => auth()->user()->can('share', $player),
-                'url' => $player->hasChildLink() ? route('players.child', $player->child_token) : null,
+                'can' => $magDelen,
+                'url' => $magDelen && $player->hasChildLink() ? route('players.child', $player->child_token) : null,
             ],
             'badges' => $this->badges->for($player, $this->progress),
         ]);
