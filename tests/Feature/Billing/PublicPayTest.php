@@ -149,4 +149,12 @@ class PublicPayTest extends TestCase
 
         $this->assertSame([], $this->gateway->started);
     }
+
+    public function test_de_betaallink_van_een_school_die_uit_staat_werkt_niet(): void
+    {
+        $link = $this->link();
+        School::whereKey($this->betaling->school_id)->update(['is_active' => false]);
+
+        $this->get($link)->assertNotFound();
+    }
 }

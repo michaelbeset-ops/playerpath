@@ -18,6 +18,8 @@ use App\Notifications\BetalingHerinnering;
 use App\Notifications\BetalingMislukt;
 use App\Notifications\IncassoAankondiging;
 use App\Support\Enrollment\EnrollmentSettings;
+use App\Support\Payments\DemoGateway;
+use App\Support\Payments\Mandates;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Payments\RemotePayment;
 use App\Support\Tenancy\Tenancy;
@@ -258,5 +260,33 @@ class DirectDebitPrepTest extends TestCase
 
         Notification::assertSentToTimes($this->ouder, BetalingMislukt::class, 1);
         Notification::assertNotSentTo($this->ouder, BetalingHerinnering::class);
+    }
+
+    /**
+     * Mollie herhaalt webhooks. Een oude betaling die nog eens langskwam maakte
+     * een ingetrokken mandaat weer geldig, en dan werd er weer afgeschreven.
+     */
+    public function test_een_ingetrokken_mandaat_blijft_ingetrokken(): void
+    {
+        $rekening = $this->orderRekening();
+        $this->actingAs($this->ouder)->post('/billing/payments/'.$rekening->id.'/betalen');
+        $this->gateway->markPaid('tr_test_'.$rekening->id, PaymentMethod::Ideal, mandate: 'mdt_abc', customer: 'cst_user_'.$this->ouder->id);
+        app(SyncPayment::class)->handle($rekening->refresh(), $this->gateway->fetch('tr_test_'.$rekening->id));
+
+        $mandaat = Mandate::firstOrFail();
+        app(Mandates::class)->revoke($mandaat);
+
+        app(SyncPayment::class)->handle($rekening->refresh(), $this->gateway->fetch('tr_test_'.$rekening->id));
+
+        $this->assertSame(MandateStatus::Revoked, $mandaat->refresh()->status);
+    }
+
+    public function test_de_demo_betaalprovider_bestaat_niet_op_productie(): void
+    {
+        config(['services.mollie.key' => null, 'services.payments.demo' => true]);
+        $this->app->forgetInstance(PaymentGateway::class);
+        $this->app->detectEnvironment(fn () => 'production');
+
+        $this->assertNotInstanceOf(DemoGateway::class, $this->app->make(PaymentGateway::class));
     }
 }

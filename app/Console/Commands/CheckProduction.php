@@ -56,6 +56,8 @@ class CheckProduction extends Command
         $this->waarschuwing(config('queue.default') !== 'sync', 'De queue draait apart van het verzoek', 'Met QUEUE_CONNECTION=sync wacht het opslaan van een rapport op de mailserver. Zet hem op redis of database en draai een worker.');
         $this->waarschuwing(config('mail.default') !== 'log', 'Er is een echte mailer ingesteld', 'Met MAIL_MAILER=log komt er geen enkele mail aan bij een ouder.');
         $this->waarschuwing($gateway->isConnected(), 'De betaalprovider is aangesloten', 'Zonder MOLLIE_KEY kan een ouder niet betalen; de administratie werkt wel.');
+        $this->eis(! $productie || blank(config('services.mollie.key')) || str_starts_with((string) config('services.mollie.key'), 'live_'), 'De betaalprovider gebruikt een live-sleutel', 'Met een test_-sleutel gaan ouders door een nagebootste betaling en komt er geen geld binnen.');
+        $this->waarschuwing(! $productie || ! in_array(config('logging.channels.'.config('logging.default').'.level'), ['debug'], true), 'Het logniveau staat niet op debug', 'Zet LOG_LEVEL=warning of error: op debug komen persoonsgegevens in de logs.');
         $this->waarschuwing(! blank(config('app.domain')), 'Er is een basisdomein voor subdomeinen', 'Zonder APP_DOMAIN krijgt geen enkele school een eigen adres.');
         $this->waarschuwing(file_exists(public_path('icons/icon-512.png')), 'De app-iconen staan klaar', 'Draai php artisan playerpath:icons.');
         $this->waarschuwing($this->heeftScholen(), 'Er is minstens één school', 'Zet er een op met php artisan school:create.');

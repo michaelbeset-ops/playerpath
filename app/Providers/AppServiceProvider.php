@@ -39,7 +39,10 @@ class AppServiceProvider extends ServiceProvider
 
             // De demo bestaat alleen zonder echte sleutel: naast Mollie zou
             // een nagebootste betaling een echte rekening op betaald zetten.
-            return config('services.payments.demo')
+            // En nooit op productie: daar zet hij rekeningen op betaald zonder
+            // dat er geld binnenkomt. playerpath:check meldt het ook, maar
+            // een vergeten PAYMENTS_DEMO=true mag niet eerst schade doen.
+            return config('services.payments.demo') && ! $app->isProduction()
                 ? new DemoGateway
                 : new NotConnectedGateway;
         });

@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Billing;
 
 use App\Actions\Payments\StartCheckout;
 use App\Actions\Payments\SyncPayment;
+use App\Enums\Feature;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\School;
+use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Payments\PaymentLink;
@@ -129,9 +131,13 @@ class PublicCheckoutController extends Controller
 
         abort_if($betaling === null, 404);
 
+        // Een school die uit staat, of zonder betalingen: dan betaalt hier niemand.
+        $school = School::findOrFail($betaling->school_id);
+        abort_unless($school->is_active && Features::enabledFor($school, Feature::Betalingen), 404);
+
         // Eerst de school zetten, dan pas de relaties laden: de speler heeft
         // zelf ook een global scope, en die staat zonder actieve school dicht.
-        $this->tenancy->set(School::findOrFail($betaling->school_id));
+        $this->tenancy->set($school);
 
         return $betaling->load(['player', 'school']);
     }
