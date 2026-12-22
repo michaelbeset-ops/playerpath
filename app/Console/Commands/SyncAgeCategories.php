@@ -7,6 +7,7 @@ use App\Models\School;
 use App\Support\Rating\RatingEngine;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Console\Command;
+use Throwable;
 
 /**
  * De leeftijdscategorie van elke speler vaststellen, en overgangen vastleggen.
@@ -28,30 +29,40 @@ class SyncAgeCategories extends Command
         $droog = (bool) $this->option('dry-run');
         $overgangen = 0;
 
+        $mislukt = false;
+
         foreach (School::where('is_active', true)->cursor() as $school) {
-            $tenancy->forSchool($school, function () use ($engine, $droog, &$overgangen) {
-                foreach (Player::query()->whereNotNull('date_of_birth')->cursor() as $speler) {
-                    $nieuw = $engine->categoryFor($speler);
+            // Eén school die misgaat (een fout in haar gegevens, een
+            // provider die niet antwoordt) mag de rest niet tegenhouden.
+            try {
+                $tenancy->forSchool($school, function () use ($engine, $droog, &$overgangen) {
+                    foreach (Player::query()->whereNotNull('date_of_birth')->cursor() as $speler) {
+                        $nieuw = $engine->categoryFor($speler);
 
-                    if ($speler->age_category === $nieuw) {
-                        continue;
+                        if ($speler->age_category === $nieuw) {
+                            continue;
+                        }
+
+                        $this->line("  {$speler->full_name}: ".($speler->age_category ?? 'nog niets').' → '.$nieuw.($droog ? ' (proefdraai)' : ''));
+
+                        if ($droog) {
+                            continue;
+                        }
+
+                        if ($engine->syncCategory($speler)) {
+                            $overgangen++;
+                        }
                     }
-
-                    $this->line("  {$speler->full_name}: ".($speler->age_category ?? 'nog niets').' → '.$nieuw.($droog ? ' (proefdraai)' : ''));
-
-                    if ($droog) {
-                        continue;
-                    }
-
-                    if ($engine->syncCategory($speler)) {
-                        $overgangen++;
-                    }
-                }
-            });
+                });
+            } catch (Throwable $e) {
+                report($e);
+                $this->error("  {$school->name}: mislukt, zie het foutenlog.");
+                $mislukt = true;
+            }
         }
 
         $this->info($droog ? 'Proefdraai klaar; er is niets gewijzigd.' : "Klaar. {$overgangen} overgang(en) vastgelegd.");
 
-        return self::SUCCESS;
+        return $mislukt ? self::FAILURE : self::SUCCESS;
     }
 }

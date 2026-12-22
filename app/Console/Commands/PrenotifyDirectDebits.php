@@ -13,6 +13,7 @@ use App\Support\Money\Money;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 /**
  * De vooraankondiging van een incasso.
@@ -38,49 +39,59 @@ class PrenotifyDirectDebits extends Command
         $droog = (bool) $this->option('dry-run');
         $totaal = 0;
 
+        $mislukt = false;
+
         foreach (School::where('is_active', true)->cursor() as $school) {
-            if (! Features::enabledFor($school, Feature::Betalingen)) {
-                continue;
-            }
-
-            $tenancy->forSchool($school, function () use ($droog, &$totaal) {
-                $betalingen = Payment::query()
-                    ->outstanding()
-                    ->whereNull('prenotified_at')
-                    ->whereNull('external_reference')
-                    // Bij een abonnement beslist het abonnement; bij een orderbetaling
-                    // de betaling zelf.
-                    ->where(fn ($q) => $q
-                        ->where(fn ($o) => $o->whereNull('subscription_id')->where('method', PaymentMethod::DirectDebit->value))
-                        ->orWhereHas('subscription', fn ($s) => $s->where('payment_method', PaymentMethod::DirectDebit->value)))
-                    ->with(['player.guardians', 'order.user'])
-                    ->get();
-
-                foreach ($betalingen as $betaling) {
-                    $ontvangers = $this->ontvangers($betaling);
-
-                    if ($ontvangers === []) {
-                        continue;
-                    }
-
-                    $afschrijving = $betaling->due_on->max(now()->addDays(self::DAGEN_VOORAF))->startOfDay();
-
-                    $this->line("  {$betaling->description} - ".Money::format($betaling->amount_cents).' - rond '.$afschrijving->format('d-m-Y'));
-
-                    if ($droog) {
-                        continue;
-                    }
-
-                    Notification::send($ontvangers, new IncassoAankondiging($betaling, $afschrijving));
-                    $betaling->forceFill(['prenotified_at' => now()])->save();
-                    $totaal++;
+            // Eén school die misgaat (een fout in haar gegevens, een
+            // provider die niet antwoordt) mag de rest niet tegenhouden.
+            try {
+                if (! Features::enabledFor($school, Feature::Betalingen)) {
+                    continue;
                 }
-            });
+
+                $tenancy->forSchool($school, function () use ($droog, &$totaal) {
+                    $betalingen = Payment::query()
+                        ->outstanding()
+                        ->whereNull('prenotified_at')
+                        ->whereNull('external_reference')
+                        // Bij een abonnement beslist het abonnement; bij een orderbetaling
+                        // de betaling zelf.
+                        ->where(fn ($q) => $q
+                            ->where(fn ($o) => $o->whereNull('subscription_id')->where('method', PaymentMethod::DirectDebit->value))
+                            ->orWhereHas('subscription', fn ($s) => $s->where('payment_method', PaymentMethod::DirectDebit->value)))
+                        ->with(['player.guardians', 'order.user'])
+                        ->get();
+
+                    foreach ($betalingen as $betaling) {
+                        $ontvangers = $this->ontvangers($betaling);
+
+                        if ($ontvangers === []) {
+                            continue;
+                        }
+
+                        $afschrijving = $betaling->due_on->max(now()->addDays(self::DAGEN_VOORAF))->startOfDay();
+
+                        $this->line("  {$betaling->description} - ".Money::format($betaling->amount_cents).' - rond '.$afschrijving->format('d-m-Y'));
+
+                        if ($droog) {
+                            continue;
+                        }
+
+                        Notification::send($ontvangers, new IncassoAankondiging($betaling, $afschrijving));
+                        $betaling->forceFill(['prenotified_at' => now()])->save();
+                        $totaal++;
+                    }
+                });
+            } catch (Throwable $e) {
+                report($e);
+                $this->error("  {$school->name}: mislukt, zie het foutenlog.");
+                $mislukt = true;
+            }
         }
 
         $this->info($droog ? 'Proefdraai: er is niets verstuurd.' : "Klaar. {$totaal} aankondiging(en) verstuurd.");
 
-        return self::SUCCESS;
+        return $mislukt ? self::FAILURE : self::SUCCESS;
     }
 
     /**

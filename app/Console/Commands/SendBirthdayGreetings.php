@@ -10,6 +10,7 @@ use App\Support\Features\Features;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 /**
  * De verjaardagsfelicitatie.
@@ -41,57 +42,67 @@ class SendBirthdayGreetings extends Command
         $vandaag = now()->startOfDay();
         $verstuurd = 0;
 
+        $mislukt = false;
+
         foreach (School::where('is_active', true)->cursor() as $school) {
-            if (! $school->birthday_greeting) {
-                continue;
-            }
-
-            // Een felicitatie is een mededeling van de school; staat die functie
-            // uit, dan verstuurt de school niets.
-            if (! Features::enabledFor($school, Feature::Mededelingen)) {
-                continue;
-            }
-
-            $tenancy->forSchool($school, function () use ($school, $vandaag, $droog, &$verstuurd) {
-                $jarig = Player::query()
-                    ->where('is_active', true)
-                    ->whereNotNull('date_of_birth')
-                    ->whereMonth('date_of_birth', $vandaag->month)
-                    ->whereDay('date_of_birth', $vandaag->day)
-                    // Vandaag al gefeliciteerd? Dan niet nog een keer.
-                    ->where(fn ($q) => $q->whereNull('greeted_on')->orWhereDate('greeted_on', '<', $vandaag->toDateString()))
-                    ->with(['guardians', 'user'])
-                    ->get();
-
-                foreach ($jarig as $speler) {
-                    $leeftijd = $vandaag->year - $speler->date_of_birth->year;
-
-                    $ontvangers = $speler->user !== null ? [$speler->user] : $speler->guardians->all();
-
-                    if ($ontvangers === []) {
-                        $this->line("  {$speler->full_name} is jarig, maar er is niemand om te bereiken.");
-
-                        continue;
-                    }
-
-                    $this->line("  {$speler->full_name} wordt {$leeftijd}".($droog ? ' (proefdraai)' : ''));
-
-                    if ($droog) {
-                        continue;
-                    }
-
-                    Notification::send($ontvangers, new Verjaardag($speler, $leeftijd, $school->birthday_message));
-
-                    $speler->forceFill(['greeted_on' => $vandaag->toDateString()])->save();
-                    $verstuurd++;
+            // Eén school die misgaat (een fout in haar gegevens, een
+            // provider die niet antwoordt) mag de rest niet tegenhouden.
+            try {
+                if (! $school->birthday_greeting) {
+                    continue;
                 }
-            });
+
+                // Een felicitatie is een mededeling van de school; staat die functie
+                // uit, dan verstuurt de school niets.
+                if (! Features::enabledFor($school, Feature::Mededelingen)) {
+                    continue;
+                }
+
+                $tenancy->forSchool($school, function () use ($school, $vandaag, $droog, &$verstuurd) {
+                    $jarig = Player::query()
+                        ->where('is_active', true)
+                        ->whereNotNull('date_of_birth')
+                        ->whereMonth('date_of_birth', $vandaag->month)
+                        ->whereDay('date_of_birth', $vandaag->day)
+                        // Vandaag al gefeliciteerd? Dan niet nog een keer.
+                        ->where(fn ($q) => $q->whereNull('greeted_on')->orWhereDate('greeted_on', '<', $vandaag->toDateString()))
+                        ->with(['guardians', 'user'])
+                        ->get();
+
+                    foreach ($jarig as $speler) {
+                        $leeftijd = $vandaag->year - $speler->date_of_birth->year;
+
+                        $ontvangers = $speler->user !== null ? [$speler->user] : $speler->guardians->all();
+
+                        if ($ontvangers === []) {
+                            $this->line("  {$speler->full_name} is jarig, maar er is niemand om te bereiken.");
+
+                            continue;
+                        }
+
+                        $this->line("  {$speler->full_name} wordt {$leeftijd}".($droog ? ' (proefdraai)' : ''));
+
+                        if ($droog) {
+                            continue;
+                        }
+
+                        Notification::send($ontvangers, new Verjaardag($speler, $leeftijd, $school->birthday_message));
+
+                        $speler->forceFill(['greeted_on' => $vandaag->toDateString()])->save();
+                        $verstuurd++;
+                    }
+                });
+            } catch (Throwable $e) {
+                report($e);
+                $this->error("  {$school->name}: mislukt, zie het foutenlog.");
+                $mislukt = true;
+            }
         }
 
         $this->info($droog
             ? 'Proefdraai klaar; er is niets verstuurd.'
             : "Klaar. {$verstuurd} felicitatie(s) verstuurd.");
 
-        return self::SUCCESS;
+        return $mislukt ? self::FAILURE : self::SUCCESS;
     }
 }
