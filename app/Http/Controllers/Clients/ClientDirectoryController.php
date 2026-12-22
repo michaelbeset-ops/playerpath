@@ -122,8 +122,9 @@ class ClientDirectoryController extends Controller
                 'groups' => $player->groups->pluck('name')->all(),
                 // Heeft deze speler zelf een inlog, of loopt alles via de ouder?
                 'has_login' => $player->user_id !== null,
-                'email' => $player->user?->email,
-                'has_overdue_payment' => $betalingen && $player->overdue_count > 0,
+                // Contactgegevens en geld zijn van de eigenaar, net als de ouders.
+                'email' => $trainer ? null : $player->user?->email,
+                'has_overdue_payment' => ! $trainer && $betalingen && $player->overdue_count > 0,
                 // De ouders horen bij de klantrelatie, niet bij het trainen. Een
                 // trainer krijgt ze niet mee - ook niet onzichtbaar in de JSON.
                 'guardians' => $trainer ? collect() : $player->guardians->map(fn (User $ouder) => [

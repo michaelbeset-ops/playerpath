@@ -268,6 +268,13 @@ class Player extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
+        // Eigenaar en trainer: de school, of de eigen groepen. Ieder ander
+        // (ouder, speler) alleen de eigen kinderen of zichzelf. Zonder die
+        // grens gaf elke lijst die hierop leunt een ouder de hele school.
+        if (! $user->isEigenaar() && ! $user->isTrainer() && ! $user->isPlatformbeheerder()) {
+            return $query->whereKey($user->visiblePlayerIds());
+        }
+
         return app(TrainerScope::class)->players($query, $user);
     }
 }

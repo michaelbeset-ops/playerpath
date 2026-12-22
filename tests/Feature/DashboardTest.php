@@ -335,4 +335,28 @@ class DashboardTest extends TestCase
             ->get('/dashboard')
             ->assertInertia(fn ($page) => $this->assertSame(1, $this->widget($page->toArray()['props'], 'kpi_reports')['value']));
     }
+
+    /**
+     * Een ouder zonder gekoppeld kind kreeg het schoolscherm, met de namen en
+     * verjaardagen van andermans kinderen.
+     */
+    public function test_een_ouder_zonder_kinderen_ziet_geen_kinderen_van_anderen(): void
+    {
+        $school = School::factory()->create();
+        app(Tenancy::class)->set($school);
+        $vreemd = Player::factory()->for($school)->create([
+            'first_name' => 'Vreemdkind',
+            'date_of_birth' => now()->addDays(2)->subYears(10),
+        ]);
+
+        $ouder = User::factory()->for($school)->create();
+        $ouder->assignRole(Role::Ouder->value);
+
+        $antwoord = $this->actingAs($ouder)->get('/dashboard')->assertOk();
+        $antwoord->assertInertia(fn ($page) => $page->where('view', 'gezin')->where('children', []));
+        $this->assertStringNotContainsString('Vreemdkind', $antwoord->getContent());
+
+        $this->assertSame([], Player::query()->visibleTo($ouder)->pluck('id')->all());
+        $this->assertNotNull($vreemd->id);
+    }
 }

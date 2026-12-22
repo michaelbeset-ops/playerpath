@@ -157,7 +157,8 @@ class PlayerController extends Controller
             'reportCount' => $player->reports()->count(),
             // Wat deze speler afneemt. Alleen als de school betalingen gebruikt;
             // anders is het een leeg vak dat nergens over gaat.
-            'purchases' => $betalingen ? $player->purchases()
+            // Geld is van de eigenaar; een trainer krijgt de aankopen niet mee.
+            'purchases' => $betalingen && $beheer ? $player->purchases()
                 ->latest('starts_on')
                 ->get()
                 ->map(fn (Purchase $aankoop) => [
