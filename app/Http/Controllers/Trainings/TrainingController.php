@@ -18,6 +18,7 @@ use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
 use App\Support\PlayerCard\BadgeSettings;
+use App\Support\Rating\RatingSettings;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Trainings\FamilyTrainings;
 use App\Support\Trainings\VisibleTrainings;
@@ -219,8 +220,8 @@ class TrainingController extends Controller
                 'audience_label' => $training->audience->label(),
             ],
             // Inzetkaart: na de training inzet geven, en bij een cursus het begin- en eindniveau.
-            'effortFlow' => $mag && \App\Support\Rating\RatingSettings::for($user->school)->usesEffort(),
-            'course' => $mag && \App\Support\Rating\RatingSettings::for($user->school)->usesEffort() ? EffortController::cursus($training) : null,
+            'effortFlow' => $mag && RatingSettings::for($user->school)->usesEffort(),
+            'course' => $mag && RatingSettings::for($user->school)->usesEffort() ? EffortController::cursus($training) : null,
             'players' => $spelers->values()->map(function (Player $speler) use ($aanwezigheid, $training) {
                 $aanmelding = $training->enrollments->firstWhere('player_id', $speler->id);
                 $los = $training->isLooseParticipant($speler->id);
@@ -351,6 +352,10 @@ class TrainingController extends Controller
             'availableTrainers' => $this->beschikbareTrainers(),
             'locations' => Location::active()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Location $locatie) => ['id' => $locatie->id, 'name' => $locatie->name]),
+            // Een trainer mag trainingen plannen maar geen locaties beheren:
+            // de link "zet er een neer" leidde hem naar een 403.
+            'canManageLocations' => request()->user()?->can('create', Location::class) ?? false,
+            'canCreateGroups' => request()->user()?->can('create', Group::class) ?? false,
             'groups' => Group::where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'age_category']),
