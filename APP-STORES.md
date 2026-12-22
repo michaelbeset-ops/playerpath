@@ -55,7 +55,9 @@ in App Store Connect.
    API-sleutel uit App Store Connect (Users and Access → Integrations → App
    Store Connect API, toegang App Manager) als integratie met de naam
    **`Apple`**, en de groep **`apple_signing`** met de geheime variabele
-   `CERTIFICATE_PRIVATE_KEY`. De stappen staan uitgeschreven in
+   `CERTIFICATE_PRIVATE_KEY`. De eerste keer vraagt Apple om API-toegang aan
+   te vragen ("Request Access"); dat kan even duren, doe het vroeg. De
+   stappen staan uitgeschreven in
    `docs/app-stores.md` van B-Organized; het is precies hetzelfde.
 5. **Deze repo toevoegen in Codemagic** en kiezen voor `codemagic.yaml`.
 
