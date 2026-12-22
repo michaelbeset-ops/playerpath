@@ -453,7 +453,6 @@ class EnrollmentSettingsController extends Controller
                 "consents.{$k}.title" => ['required', 'string', 'max:120'],
                 "consents.{$k}.body" => ['required', 'string', 'max:5000'],
             ])->all(),
-            'development' => ['required', 'boolean'],
         ], [], [
             'consents.*.title' => 'de titel',
             'consents.*.body' => 'de tekst',
@@ -464,11 +463,9 @@ class EnrollmentSettingsController extends Controller
             ConsentDocument::put($key, $c['title'], $c['body'], (bool) $c['required']);
         }
 
-        // De ontwikkelingslaag is een functie van de school (Feature), geen
-        // losse instelling: het menu, de routes en de taken lezen die al.
-        $school->update([
-            'features' => array_replace($school->features ?? [], [Feature::Ontwikkeling->value => (bool) $validated['development']]),
-        ]);
+        // De ontwikkelingslaag (rapporten, spelerskaart, voortgang) is de
+        // betaalde uitbreiding Spelerskaarten. Die zet het platformbeheer aan,
+        // niet de school zelf: hier valt daarom niets aan of uit te zetten.
 
         return [
             'capacity' => [

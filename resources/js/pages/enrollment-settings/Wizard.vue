@@ -174,7 +174,6 @@ const form = useForm(
                               consents: Object.fromEntries(
                                   props.consents.map((c) => [c.key, { required: c.required, title: c.title, body: c.body }]),
                               ) as Record<string, { required: boolean; title: string; body: string }>,
-                              development: props.development,
                           },
 );
 
@@ -1262,12 +1261,16 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
                         </div>
                     </section>
 
-                    <section class="rounded-xl border border-border bg-card px-5 py-1 shadow-sm">
-                        <ToggleSwitch
-                            v-model="f.development"
-                            label="Ontwikkelingslaag"
-                            description="Rapporten, spelerskaart en voortgang. Uit: alleen inschrijven, plannen en betalen."
-                        />
+                    <section class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                        <p class="font-medium">Spelerskaarten</p>
+                        <p v-if="props.development" class="mt-1 text-sm text-muted-foreground">
+                            Jullie hebben de uitbreiding Spelerskaarten: rapporten, spelerskaart en voortgang staan aan. Je kiest je kaart in de
+                            volgende stap.
+                        </p>
+                        <p v-else class="mt-1 text-sm text-muted-foreground">
+                            Rapporten, spelerskaart en voortgang zijn een uitbreiding op je pakket. Wil je die erbij? Vraag het ons via Hulp (het
+                            vraagteken rechtsboven), dan zetten wij hem voor je aan.
+                        </p>
                     </section>
                 </template>
                 <!-- ================= 8. Spelerskaart ================= -->

@@ -194,7 +194,7 @@ const samenvatting = computed<Record<string, string[]>>(() => {
                     .filter((c) => c.required)
                     .map((c) => c.title)
                     .join(', ') || 'geen'),
-            props.development ? 'Ontwikkelingslaag aan' : 'Ontwikkelingslaag uit',
+            props.development ? 'Uitbreiding Spelerskaarten aan' : 'Spelerskaarten niet in je pakket',
         ],
     };
 });
