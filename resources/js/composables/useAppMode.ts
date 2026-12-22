@@ -37,7 +37,10 @@ export function useAppMode() {
             window.matchMedia('(display-mode: minimal-ui)').matches ||
             window.matchMedia('(display-mode: fullscreen)').matches ||
             // Oud-iOS: geen display-mode, wel deze vlag.
-            (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+            (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+            // De app uit de App Store of Play Store (map mobiel/): die is al
+            // een app, dus menu onderin en geen "zet op je beginscherm".
+            /PlayerPathApp/.test(window.navigator.userAgent);
 
         isApp.value = standalone;
         document.documentElement.classList.toggle(APP_KLASSE, standalone);

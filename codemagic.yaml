@@ -1,0 +1,74 @@
+# De iOS-app bouwen in de cloud, zonder eigen Mac.
+#
+# Codemagic (codemagic.io) leest dit bestand uit de repo. De workflow bouwt de
+# app-schil uit `mobiel/` op een Mac in de cloud, ondertekent hem en zet hem
+# klaar in TestFlight. Starten gaat met de hand: Codemagic → PlayerPath →
+# Start new build → kies "iOS naar TestFlight".
+#
+# Eenmalig in Codemagic (zie APP-STORES.md, "iOS bouwen in de cloud").
+# Staan ze er al voor B-Organized (zelfde Apple-account), dan hoeft dat niet
+# opnieuw: ze gelden voor het hele team.
+#   1. Team settings → Integrations → Developer Portal: de App Store
+#      Connect API-sleutel toevoegen met de naam "Apple".
+#   2. Team settings → Global variables and secrets: groep "apple_signing"
+#      met de geheime variabele CERTIFICATE_PRIVATE_KEY.
+# Er staat hier geen enkele sleutel of wachtwoord in; die blijven in Codemagic.
+
+workflows:
+  ios-testflight:
+    name: iOS naar TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    working_directory: mobiel
+
+    integrations:
+      app_store_connect: Apple
+
+    environment:
+      groups:
+        - apple_signing
+      vars:
+        BUNDLE_ID: nl.playerpath.app
+        XCODE_WORKSPACE: ios/App/App.xcworkspace
+        XCODE_SCHEME: App
+      node: 22
+      xcode: latest
+      cocoapods: default
+
+    scripts:
+      - name: Schil installeren
+        script: npm ci
+
+      - name: Capacitor klaarzetten (ook CocoaPods)
+        script: npx cap sync ios
+
+      # Haalt het certificaat en het provisioning profile op, of maakt ze aan
+      # als ze er nog niet zijn. De bundel-id moet al bestaan in het
+      # ontwikkelaarsaccount (Identifiers).
+      - name: Ondertekenen klaarzetten
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+
+      # Elke build een hoger buildnummer; Apple weigert een nummer dat er al
+      # was. $BUILD_NUMBER telt Codemagic zelf op per workflow.
+      - name: Buildnummer ophogen
+        script: |
+          cd ios/App
+          agvtool new-version -all "$BUILD_NUMBER"
+
+      - name: App bouwen (.ipa)
+        script: xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - "**/build/ios/ipa/*.ipa"
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Alleen naar TestFlight. Indienen voor de App Store doe je zelf in
+        # App Store Connect, met de schermafbeeldingen en het testaccount.
+        submit_to_testflight: true

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="nl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PlayerPath</title>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100dvh;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+            background: #0d0f12;
+            color: #f1f5f9;
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+            text-align: center;
+        }
+        h1 { font-size: 22px; margin: 0 0 8px; font-weight: 700; }
+        p { margin: 0 0 20px; color: #99a3b3; line-height: 1.5; max-width: 32ch; }
+        button {
+            font: inherit;
+            min-height: 44px;
+            padding: 12px 20px;
+            border: 0;
+            border-radius: 12px;
+            background: #22e06b;
+            color: #0d0f12;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body>
+    <!--
+        Dit scherm zie je alleen als de app PlayerPath niet kan bereiken:
+        geen bereik, of de server is even weg. De app zelf is app.playerpath.nl.
+    -->
+    <main>
+        <h1>Geen verbinding</h1>
+        <p>PlayerPath is nu niet bereikbaar. Controleer je internet en probeer het opnieuw.</p>
+        <button type="button" onclick="location.replace('https://app.playerpath.nl')">Opnieuw proberen</button>
+    </main>
+</body>
+</html>
