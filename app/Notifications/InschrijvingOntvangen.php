@@ -12,6 +12,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\URL;
 
 /**
  * De bevestiging aan de ouder direct na het indienen: wat er is aangemeld,
@@ -58,12 +59,18 @@ class InschrijvingOntvangen extends Notification implements ShouldQueue
             // Eén knop per mail. Staat er al een betaalknop, dan wordt inloggen
             // een zin: een tweede ->action() overschrijft de eerste, en dan is
             // precies de knop weg waar deze mail voor bedoeld was.
+            // De knop bevestigt meteen het e-mailadres (na inloggen).
+            $bevestig = URL::temporarySignedRoute('verification.verify', now()->addDays(30), [
+                'id' => $notifiable->getKey(),
+                'hash' => sha1((string) $notifiable->email),
+            ]);
+
             $bericht->line($bericht->actionText === null
                 ? 'Er is een account voor je aangemaakt. Je logt in met dit e-mailadres en het wachtwoord dat je koos; daar zie je de trainingen, de spelerskaart en wat er openstaat.'
-                : 'Er is ook een account voor je aangemaakt: je logt in met dit e-mailadres en het wachtwoord dat je koos.');
+                : "Er is ook een account voor je aangemaakt: je logt in met dit e-mailadres en het wachtwoord dat je koos. [Log in en bevestig je e-mailadres]({$bevestig}).");
 
             if ($bericht->actionText === null) {
-                $bericht->action('Inloggen', route('login'));
+                $bericht->action('Inloggen en e-mailadres bevestigen', $bevestig);
             }
         }
 

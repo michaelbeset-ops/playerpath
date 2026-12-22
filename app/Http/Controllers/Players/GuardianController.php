@@ -44,6 +44,17 @@ class GuardianController extends Controller
 
                     if (! $isOuder) {
                         $fail('Je kunt alleen een ouder van deze school koppelen.');
+
+                        return;
+                    }
+
+                    // Een account van het openbare inschrijfformulier waarvan
+                    // het adres nog niet bevestigd is: dat kan iedereen met
+                    // andermans adres hebben aangemaakt. Niet aan een kind
+                    // koppelen voordat de echte eigenaar van het adres het
+                    // bevestigt.
+                    if (User::whereKey($value)->whereNull('email_verified_at')->exists()) {
+                        $fail('Deze ouder heeft het e-mailadres nog niet bevestigd (met de knop in de ontvangstmail). Daarna kun je koppelen.');
                     }
                 },
             ],

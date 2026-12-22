@@ -205,8 +205,13 @@ class SubmitEnrollment
             'name' => $gegevens['name'],
             'email' => $gegevens['email'],
             'password' => $gegevens['password'],
-            'email_verified_at' => now(),
         ]);
+        // Bewust níet bevestigd: dit formulier is openbaar en iedereen kan
+        // hier elk adres invullen. Bevestigd wordt het met de knop in de
+        // ontvangstmail, of door via de mail een wachtwoord te kiezen. Tot
+        // dan kan de school dit account niet aan een ander kind koppelen
+        // (GuardianController), zodat een vreemde met andermans adres niet
+        // bij de gegevens van diens kind komt.
         $ouder->assignRole(Role::Ouder->value);
 
         $nieuwAccount = true;

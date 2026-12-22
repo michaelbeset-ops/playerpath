@@ -804,4 +804,40 @@ class EnrollmentTest extends TestCase
         $this->post('/inschrijven/keepersschool-rob', $this->formulier(['consents' => ['avg']]))
             ->assertSessionHasErrors('consents');
     }
+
+    /**
+     * Het formulier is openbaar: iedereen kan er elk adres invullen. Zo'n
+     * account is dus niet bevestigd, en de school kan het niet aan een ander
+     * kind koppelen tot de eigenaar van het adres de knop in de mail gebruikt.
+     */
+    public function test_een_account_van_het_formulier_is_pas_bevestigd_na_de_knop_in_de_mail(): void
+    {
+        Notification::fake();
+
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier());
+
+        app(Tenancy::class)->set($this->school);
+        $ouder = User::where('email', 'marieke@voorbeeld.nl')->firstOrFail();
+        $this->assertNull($ouder->email_verified_at);
+
+        $ander = Player::factory()->for($this->school)->create();
+        $this->actingAs($this->eigenaar)
+            ->post("/players/{$ander->id}/guardians", ['user_id' => $ouder->id])
+            ->assertSessionHasErrors('user_id');
+        $this->assertFalse($ander->guardians()->whereKey($ouder->id)->exists());
+
+        $knop = null;
+        Notification::assertSentTo($ouder, InschrijvingOntvangen::class, function (InschrijvingOntvangen $m) use ($ouder, &$knop) {
+            $knop = $m->toMail($ouder)->actionUrl;
+
+            return true;
+        });
+
+        $this->actingAs($ouder)->get($knop)->assertRedirect();
+        $this->assertNotNull($ouder->refresh()->email_verified_at);
+
+        $this->actingAs($this->eigenaar)
+            ->post("/players/{$ander->id}/guardians", ['user_id' => $ouder->id])
+            ->assertSessionHasNoErrors();
+    }
 }
