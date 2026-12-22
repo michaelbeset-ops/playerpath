@@ -52,22 +52,15 @@ class RunEnrollmentLifecycle extends Command
         $vandaag = CarbonImmutable::today();
 
         foreach (School::where('is_active', true)->cursor() as $school) {
-            if (! Features::enabledFor($school, Feature::Inschrijvingen)) {
-                continue;
-            }
+            // Zonder inschrijvingen in het pakket slaan we alleen het
+            // inschrijfwerk over. Het rooster van doorlopende trainingen en het
+            // aflopen van opgezegde abonnementen horen daar niet bij; die
+            // stopten anders ook (rooster na twaalf weken leeg, abonnement
+            // eeuwig op "opzegging gepland").
+            $inschrijvingen = Features::enabledFor($school, Feature::Inschrijvingen);
 
-            $tenancy->forSchool($school, function () use ($school, $droog, $vandaag, $wachtlijst) {
+            $tenancy->forSchool($school, function () use ($school, $droog, $vandaag, $wachtlijst, $inschrijvingen) {
                 $instellingen = EnrollmentSettings::for($school);
-
-                // 0. Verlopen uitnodigingen vanaf de wachtlijst: de plek vervalt en
-                //    de volgende in de rij krijgt hem.
-                if (! $droog) {
-                    $verlopen = $wachtlijst->expire();
-
-                    if ($verlopen > 0) {
-                        $this->line("  {$verlopen} verlopen uitnodiging(en) afgehandeld");
-                    }
-                }
 
                 // 0b. Doorlopende training: het rooster een stuk verder leggen,
                 //     zodat abonnementhouders de nieuwe trainingen vanzelf zien.
@@ -78,6 +71,35 @@ class RunEnrollmentLifecycle extends Command
                         if ($nieuw > 0) {
                             $this->line("  {$aanbod->name}: {$nieuw} training(en) bijgelegd");
                         }
+                    }
+                }
+
+                // 4. Opzegtermijn om
+                foreach (Subscription::where('status', SubscriptionStatus::CancellationPlanned->value)->with('enrollment')->get() as $s) {
+                    if ($s->ends_on === null || $s->ends_on->gte($vandaag)) {
+                        continue;
+                    }
+
+                    $this->doe($droog, "abonnement beëindigd: {$s->player?->full_name}", function () use ($s) {
+                        $s->transitionTo(SubscriptionStatus::Ended);
+
+                        if ($s->enrollment?->status->canTransitionTo(EnrollmentStatus::Ended)) {
+                            $s->enrollment->transitionTo(EnrollmentStatus::Ended);
+                        }
+                    });
+                }
+
+                if (! $inschrijvingen) {
+                    return;
+                }
+
+                // 0. Verlopen uitnodigingen vanaf de wachtlijst: de plek vervalt en
+                //    de volgende in de rij krijgt hem.
+                if (! $droog) {
+                    $verlopen = $wachtlijst->expire();
+
+                    if ($verlopen > 0) {
+                        $this->line("  {$verlopen} verlopen uitnodiging(en) afgehandeld");
                     }
                 }
 
@@ -128,21 +150,6 @@ class RunEnrollmentLifecycle extends Command
                     }
 
                     $this->doe($droog, "beëindigd: {$e->child_name}", fn () => $e->transitionTo(EnrollmentStatus::Ended));
-                }
-
-                // 4. Opzegtermijn om
-                foreach (Subscription::where('status', SubscriptionStatus::CancellationPlanned->value)->with('enrollment')->get() as $s) {
-                    if ($s->ends_on === null || $s->ends_on->gte($vandaag)) {
-                        continue;
-                    }
-
-                    $this->doe($droog, "abonnement beëindigd: {$s->player?->full_name}", function () use ($s) {
-                        $s->transitionTo(SubscriptionStatus::Ended);
-
-                        if ($s->enrollment?->status->canTransitionTo(EnrollmentStatus::Ended)) {
-                            $s->enrollment->transitionTo(EnrollmentStatus::Ended);
-                        }
-                    });
                 }
             });
         }

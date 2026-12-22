@@ -4,6 +4,7 @@ namespace Tests\Feature\Enrollments;
 
 use App\Actions\Enrollments\SubmitEnrollment;
 use App\Enums\EnrollmentStatus;
+use App\Enums\Feature;
 use App\Enums\OfferingStatus;
 use App\Enums\ParticipationStatus;
 use App\Enums\ProductType;
@@ -860,5 +861,33 @@ class EnrollmentTest extends TestCase
 
         app(Tenancy::class)->set($this->school);
         $this->assertSame(['medisch' => 'Allergisch voor pinda'], Enrollment::sole()->details);
+    }
+
+    public function test_zonder_inschrijvingen_in_het_pakket_bestaat_het_formulier_niet(): void
+    {
+        $this->school->update(['features' => [Feature::Inschrijvingen->value => false]]);
+
+        $this->get('/inschrijven/keepersschool-rob')->assertNotFound();
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier())->assertNotFound();
+        $this->assertDatabaseCount('enrollments', 0);
+    }
+
+    /**
+     * Zonder betalingen regelt de school het geld zelf. Een rekening maken
+     * liet de inschrijving wachten op een betaling die niemand kon afvinken.
+     */
+    public function test_zonder_betalingen_is_een_goedgekeurde_inschrijving_meteen_rond(): void
+    {
+        Notification::fake();
+        $this->school->update(['features' => [Feature::Betalingen->value => false]]);
+        $this->instellen(['approval' => 'automatic']);
+
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier(['payment_method' => null]))
+            ->assertSessionHasNoErrors();
+
+        app(Tenancy::class)->set($this->school);
+        $inschrijving = Enrollment::sole();
+        $this->assertNotSame(EnrollmentStatus::AwaitingPayment, $inschrijving->status);
+        $this->assertDatabaseCount('payments', 0);
     }
 }

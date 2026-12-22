@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Enrollments;
 
 use App\Actions\Enrollments\SubmitEnrollment;
+use App\Enums\Feature;
 use App\Enums\PlayerPosition;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ValidateCsrfTokens;
@@ -15,6 +16,7 @@ use App\Support\Branding\Branding;
 use App\Support\Enrollment\EnrollmentForm;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Enrollment\OrderBuilder;
+use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -55,7 +57,7 @@ class PublicEnrollmentController extends Controller
 
     public function show(Request $request, School $school): Response
     {
-        abort_unless($school->is_active, 404);
+        $this->openVoorInschrijving($school);
 
         return $this->pagina($request, $school, session('enrollment_submitted'));
     }
@@ -120,7 +122,7 @@ class PublicEnrollmentController extends Controller
     /** Het overzicht: wat betaal je en waarvoor, nog vóór je bevestigt. */
     public function preview(Request $request, School $school): JsonResponse
     {
-        abort_unless($school->is_active, 404);
+        $this->openVoorInschrijving($school);
 
         $ouder = $this->ouder($request, $school);
 
@@ -136,7 +138,7 @@ class PublicEnrollmentController extends Controller
 
     public function store(Request $request, School $school): RedirectResponse|Response
     {
-        abort_unless($school->is_active, 404);
+        $this->openVoorInschrijving($school);
 
         // Ingesloten op de site van de school (een iframe) is er geen sessie:
         // de browser bewaart de cookie daar niet. Een redirect met een
@@ -422,5 +424,16 @@ class PublicEnrollmentController extends Controller
         $user = $request->user();
 
         return $user !== null && $user->school_id === $school->id && $user->isOuder() ? $user : null;
+    }
+
+    /**
+     * Een school die uit staat, of die inschrijven niet aan heeft: dan bestaat
+     * dit formulier niet. Zonder deze controle schreven gezinnen zich toch in
+     * (met account, speler, order en rekening) bij een school die de functie
+     * niet heeft, en kreeg de eigenaar een mail met een link naar een 404.
+     */
+    protected function openVoorInschrijving(School $school): void
+    {
+        abort_unless($school->is_active && Features::enabledFor($school, Feature::Inschrijvingen), 404);
     }
 }

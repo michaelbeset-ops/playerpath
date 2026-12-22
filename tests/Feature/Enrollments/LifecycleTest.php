@@ -3,6 +3,7 @@
 namespace Tests\Feature\Enrollments;
 
 use App\Enums\EnrollmentStatus;
+use App\Enums\Feature;
 use App\Enums\PaymentStatus;
 use App\Enums\Role;
 use App\Enums\SubscriptionStatus;
@@ -228,6 +229,29 @@ class LifecycleTest extends TestCase
 
         // Nog eens opzeggen kan niet.
         $this->actingAs($inschrijving->guardian)->post('/billing/abonnementen/'.$abonnement->id.'/opzeggen')->assertSessionHasErrors('subscription');
+    }
+
+    /**
+     * Inschrijvingen uit het pakket halen stopte ook het aflopen van opgezegde
+     * abonnementen: die bleven eeuwig op "opzegging gepland".
+     */
+    public function test_een_opgezegd_abonnement_loopt_ook_af_zonder_inschrijvingen(): void
+    {
+        app(Tenancy::class)->set($this->school);
+        $this->blok->update(['starts_on' => null, 'ends_on' => null, 'type' => 'doorlopend', 'stops_at_end' => false]);
+        $this->blok->syncPaymentOptions([['type' => 'abonnement', 'amount_cents' => 3000, 'interval' => 'monthly']]);
+        $optie = $this->blok->paymentOptions()->firstOrFail();
+        app(Tenancy::class)->forget();
+
+        $inschrijving = $this->bevestigdeInschrijving($optie->id);
+        $abonnement = Subscription::firstOrFail();
+        $this->actingAs($inschrijving->guardian)->post('/billing/abonnementen/'.$abonnement->id.'/opzeggen');
+
+        $this->school->update(['features' => [Feature::Inschrijvingen->value => false]]);
+        $this->travelTo(CarbonImmutable::parse('2026-10-02'));
+        $this->artisan('enrollments:lifecycle');
+
+        $this->assertSame(SubscriptionStatus::Ended, $abonnement->refresh()->status);
     }
 
     public function test_het_ouderscherm_toont_de_inschrijvingen_met_annuleerknop(): void
