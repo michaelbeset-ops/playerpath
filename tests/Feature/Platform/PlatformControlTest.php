@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Models\Impersonation;
 use App\Models\Invitation;
 use App\Models\Payment;
+use App\Models\PlatformLog;
 use App\Models\Player;
 use App\Models\School;
 use App\Models\Subscription;
@@ -298,6 +299,18 @@ class PlatformControlTest extends TestCase
 
         $this->assertAuthenticatedAs($this->beheerder);
         $this->assertSame(0, Impersonation::count());
+    }
+
+    public function test_wat_je_tijdens_het_meekijken_verandert_staat_op_jouw_naam(): void
+    {
+        $this->actingAs($this->beheerder)->post("/beheer/gebruikers/{$this->eigenaar->id}/bekijken");
+
+        $this->post('/players', ['first_name' => 'Nieuw', 'last_name' => 'Speler']);
+
+        $regel = PlatformLog::where('action', 'impersonation.action')->firstOrFail();
+        $this->assertSame($this->beheerder->id, $regel->admin_id);
+        $this->assertSame($this->eigenaar->email, $regel->details['namens']);
+        $this->assertStringContainsString('players.store', $regel->summary);
     }
 
     public function test_bekijken_stopt_vanzelf_na_een_uur(): void
