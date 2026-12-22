@@ -252,7 +252,8 @@ class PlatformControlTest extends TestCase
             ->assertRedirect();
 
         $this->assertNotNull($this->eigenaar->refresh()->deactivated_at);
-        $this->actingAs($this->eigenaar)->get('/dashboard')->assertForbidden();
+        $this->actingAs($this->eigenaar)->get('/dashboard')->assertRedirect('/login')->assertSessionHas('status');
+        $this->assertGuest();
 
         // En weer terug.
         $this->actingAs($this->beheerder)->patch("/beheer/scholen/{$this->school->id}/gebruikers/{$this->eigenaar->id}/status");

@@ -272,6 +272,12 @@ class User extends Authenticatable
      */
     public function wantsEmail(string $kind): bool
     {
+        // Gedeactiveerd: geen mail meer, ook geen maandoverzicht met het adres
+        // van de training erin.
+        if (! $this->isActief()) {
+            return false;
+        }
+
         // De hoofdschakelaar: een kind-account (zie EnsurePlayerAccount) heeft
         // geen mailbox, dus daar gaat nooit iets heen, wat de soort ook is.
         if (($this->notification_preferences['mail'] ?? true) === false) {

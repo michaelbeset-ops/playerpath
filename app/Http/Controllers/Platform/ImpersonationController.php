@@ -85,9 +85,16 @@ class ImpersonationController extends Controller
 
         $beheerder = User::find($sessie['admin_id']);
 
-        abort_if($beheerder === null || ! $beheerder->isPlatformbeheerder(), 403);
+        abort_if($beheerder === null || ! $beheerder->isPlatformbeheerder() || ! $beheerder->isActief(), 403);
 
-        Impersonation::where('id', $sessie['log_id'])->update(['ended_at' => now()]);
+        // De markering hoort bij precies dit bekijken: wie er nu ingelogd is
+        // moet de bekeken gebruiker zijn. Is de sessie onderweg naar een ander
+        // account gegaan, dan geeft deze knop geen toegang tot het beheer.
+        $log = Impersonation::find($sessie['log_id']);
+
+        abort_if($log === null || $log->user_id !== $request->user()?->id || $log->admin_id !== $beheerder->id, 403);
+
+        $log->update(['ended_at' => now()]);
 
         Auth::login($beheerder);
         $request->session()->forget(self::SESSIE);

@@ -36,7 +36,9 @@ class CurrentSchoolMiddlewareTest extends TestCase
     {
         $user = User::factory()->create(['school_id' => null]);
 
-        $this->actingAs($user)->get('/dashboard')->assertForbidden();
+        $this->actingAs($user)->get('/dashboard')->assertRedirect('/login');
+        $this->assertGuest();
+        $this->actingAs($user)->getJson('/dashboard')->assertForbidden();
     }
 
     public function test_een_inactieve_school_wordt_geweigerd(): void
@@ -44,6 +46,28 @@ class CurrentSchoolMiddlewareTest extends TestCase
         $school = School::factory()->inactive()->create();
         $user = User::factory()->for($school)->create();
 
-        $this->actingAs($user)->get('/dashboard')->assertForbidden();
+        $this->actingAs($user)->get('/dashboard')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    /**
+     * Een gedeactiveerd account kwam met een kale 403 op elke pagina, ook op
+     * uitloggen. Een gedeactiveerde platformbeheerder kwam er zelfs gewoon in.
+     */
+    public function test_een_gedeactiveerde_beheerder_komt_er_ook_niet_meer_in(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $beheerder = User::factory()->create(['school_id' => null, 'deactivated_at' => now()]);
+        $beheerder->assignRole(Role::Platformbeheerder->value);
+
+        $this->actingAs($beheerder)->get('/beheer')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    public function test_een_gedeactiveerd_account_krijgt_geen_mail(): void
+    {
+        $user = User::factory()->create(['deactivated_at' => now()]);
+
+        $this->assertFalse($user->wantsEmail('announcements'));
     }
 }
