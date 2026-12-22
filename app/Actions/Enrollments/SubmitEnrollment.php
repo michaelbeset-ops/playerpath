@@ -88,7 +88,7 @@ class SubmitEnrollment
 
             foreach ($kinderen as $i => $kind) {
                 $aanbod = Product::findOrFail($kind['product_id']);
-                $optie = PaymentOption::where('product_id', $aanbod->id)->findOrFail($kind['payment_option_id']);
+                $optie = PaymentOption::where('product_id', $aanbod->id)->whereNull('archived_at')->findOrFail($kind['payment_option_id']);
                 $vol = $aanbod->isFull();
 
                 // Vol en geen wachtlijst: dan is er niets om op te wachten.

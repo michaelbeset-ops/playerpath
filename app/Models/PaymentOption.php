@@ -15,6 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Meerdere per aanbod, precies één is de standaard. Wat er is afgesproken
  * neemt het bedrag over (inschrijving, abonnement, aankoop); een betaalvorm
  * later aanpassen raakt een lopende afspraak dus niet.
+ *
+ * Haalt de school een betaalvorm weg waar al iemand voor koos, dan blijft hij
+ * bestaan met `archived_at`: niet meer te kiezen, wel nog te lezen voor wie
+ * hem had. Zie Product::syncPaymentOptions.
  */
 class PaymentOption extends Model
 {
@@ -39,6 +43,7 @@ class PaymentOption extends Model
             'installments' => 'integer',
             'is_default' => 'boolean',
             'sort' => 'integer',
+            'archived_at' => 'datetime',
         ];
     }
 

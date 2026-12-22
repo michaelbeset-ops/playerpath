@@ -216,6 +216,41 @@ class Product extends Model
     }
 
     /**
+     * Een aanbod zonder betaalvorm kan niemand kiezen: het inschrijfformulier
+     * vraagt er altijd een. Dus krijgt elk nieuw aanbod meteen zijn eigen
+     * betaalwijze als standaard. Het aanbodformulier zet daarna de echte
+     * lijst (syncPaymentOptions werkt deze dan bij).
+     */
+    protected static function booted(): void
+    {
+        static::created(function (Product $product) {
+            if ($product->paymentOptions()->exists()) {
+                return;
+            }
+
+            // Rechtstreeks, niet via syncPaymentOptions: die slaat ook het
+            // aanbod zelf op, en dat kan niet midden in het aanmaken.
+            $product->paymentOptions()->make([
+                ...self::standaardBetaalvorm($product),
+                'is_default' => true,
+                'sort' => 0,
+            ])->forceFill(['school_id' => $product->school_id])->save();
+        });
+    }
+
+    /** @return array{type: string, amount_cents: int, interval: string|null} */
+    public static function standaardBetaalvorm(Product $product): array
+    {
+        $maandelijks = $product->billing_type === BillingType::Maandelijks;
+
+        return [
+            'type' => $maandelijks ? PaymentOptionType::Abonnement->value : PaymentOptionType::Eenmalig->value,
+            'amount_cents' => (int) $product->amount_cents,
+            'interval' => $maandelijks ? ($product->interval?->value ?? 'monthly') : null,
+        ];
+    }
+
+    /**
      * De manieren om dit aanbod te betalen: eenmalig, termijnen of abonnement.
      *
      * Precies één is de standaard; die staat ook in `billing_type`,
@@ -224,12 +259,12 @@ class Product extends Model
      */
     public function paymentOptions(): HasMany
     {
-        return $this->hasMany(PaymentOption::class)->orderBy('sort');
+        return $this->hasMany(PaymentOption::class)->whereNull('archived_at')->orderBy('sort');
     }
 
     public function defaultPaymentOption(): HasOne
     {
-        return $this->hasOne(PaymentOption::class)->where('is_default', true);
+        return $this->hasOne(PaymentOption::class)->whereNull('archived_at')->where('is_default', true);
     }
 
     /**
@@ -243,24 +278,51 @@ class Product extends Model
      */
     public function syncPaymentOptions(array $opties): void
     {
-        $this->paymentOptions()->delete();
+        // Bijwerken, niet wissen en opnieuw maken. Een inschrijving of
+        // abonnement wijst naar een betaalvorm; met wissen verloor elke
+        // lopende inschrijving bij elke wijziging (ook een typfout in de
+        // naam) haar keuze, en kreeg een abonnement na goedkeuring nooit
+        // een incasso. Een betaalvorm met hetzelfde soort, aantal termijnen
+        // en ritme is dezelfde: die houdt zijn id, alleen bedrag en label
+        // veranderen.
+        $bestaand = $this->paymentOptions()->get();
+        $gebruikt = [];
 
         foreach (array_values($opties) as $i => $optie) {
             $type = PaymentOptionType::from($optie['type']);
+            $termijnen = $type === PaymentOptionType::Termijnen ? (int) ($optie['installments'] ?? 2) : null;
+            $ritme = match ($type) {
+                PaymentOptionType::Termijnen => $optie['interval'] ?? 'month',
+                PaymentOptionType::Abonnement => $optie['interval'] ?? 'monthly',
+                default => null,
+            };
 
-            $this->paymentOptions()->make([
+            $rij = $bestaand->first(fn (PaymentOption $o) => ! in_array($o->id, $gebruikt, true)
+                && $o->type === $type
+                && $o->installments === $termijnen
+                && $o->interval === $ritme) ?? $this->paymentOptions()->make();
+
+            $rij->fill([
                 'type' => $type,
                 'label' => $optie['label'] ?? null,
                 'amount_cents' => (int) $optie['amount_cents'],
-                'installments' => $type === PaymentOptionType::Termijnen ? (int) ($optie['installments'] ?? 2) : null,
-                'interval' => match ($type) {
-                    PaymentOptionType::Termijnen => $optie['interval'] ?? 'month',
-                    PaymentOptionType::Abonnement => $optie['interval'] ?? 'monthly',
-                    default => null,
-                },
+                'installments' => $termijnen,
+                'interval' => $ritme,
                 'is_default' => $i === 0,
                 'sort' => $i,
-            ])->forceFill(['school_id' => $this->school_id])->save();
+            ])->forceFill(['school_id' => $this->school_id, 'product_id' => $this->id])->save();
+
+            $gebruikt[] = $rij->id;
+        }
+
+        // Wat weg is: wissen als niemand ervoor koos, anders archiveren.
+        foreach ($bestaand->reject(fn (PaymentOption $o) => in_array($o->id, $gebruikt, true)) as $weg) {
+            $gekozen = Enrollment::where('payment_option_id', $weg->id)->exists()
+                || Subscription::where('payment_option_id', $weg->id)->exists();
+
+            $gekozen
+                ? $weg->forceFill(['archived_at' => now(), 'is_default' => false])->save()
+                : $weg->delete();
         }
 
         $standaard = $opties[0] ?? null;
