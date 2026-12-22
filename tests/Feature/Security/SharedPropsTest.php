@@ -44,4 +44,14 @@ class SharedPropsTest extends TestCase
 
         $this->assertStringNotContainsString('betaalt altijd te laat', $this->actingAs($ouder)->get('/dashboard')->getContent());
     }
+
+    /** De routes in elke pagina: geen plattegrond van het beheer voor wie niet inlogt. */
+    public function test_het_inlogscherm_noemt_de_beheerroutes_niet(): void
+    {
+        $html = $this->get('/login')->assertOk()->getContent();
+
+        $this->assertStringContainsString('"login"', $html);
+        $this->assertStringNotContainsString('platform.', $html);
+        $this->assertStringNotContainsString('impersonate', $html);
+    }
 }
