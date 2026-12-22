@@ -56,7 +56,8 @@ class Enrollment extends Model
             'status' => EnrollmentStatus::class,
             'waitlist' => 'boolean',
             'handled_at' => 'datetime',
-            'details' => 'array',
+            // Met de medische bijzonderheden van het kind erin: versleuteld.
+            'details' => 'encrypted:array',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'refund_cents' => 'integer',

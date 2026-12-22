@@ -26,6 +26,7 @@ use App\Support\Payments\PaymentGateway;
 use App\Support\Tenancy\Tenancy;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\FakeGateway;
@@ -839,5 +840,25 @@ class EnrollmentTest extends TestCase
         $this->actingAs($this->eigenaar)
             ->post("/players/{$ander->id}/guardians", ['user_id' => $ouder->id])
             ->assertSessionHasNoErrors();
+    }
+
+    /**
+     * Medische bijzonderheden zijn bijzondere persoonsgegevens: versleuteld
+     * in de database, en alleen de velden die het formulier kent.
+     */
+    public function test_de_aanvullende_gegevens_staan_versleuteld_en_zonder_vrije_velden(): void
+    {
+        Notification::fake();
+        $this->instellen(['fields' => ['medisch' => 'optional']]);
+
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier([], [
+            'details' => ['medisch' => 'Allergisch voor pinda', 'iets_anders' => str_repeat('x', 50)],
+        ]))->assertSessionHasNoErrors();
+
+        $rauw = DB::table('enrollments')->value('details');
+        $this->assertStringNotContainsString('pinda', (string) $rauw);
+
+        app(Tenancy::class)->set($this->school);
+        $this->assertSame(['medisch' => 'Allergisch voor pinda'], Enrollment::sole()->details);
     }
 }

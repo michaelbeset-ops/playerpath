@@ -21,6 +21,7 @@ use App\Notifications\NieuweInschrijving;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Enrollment\OrderWriter;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -115,7 +116,8 @@ class SubmitEnrollment
                     'payment_method' => $ouderGegevens['payment_method'] ?? null,
                     'waitlist' => $vol,
                     'note' => $note,
-                    'details' => $kind['details'] ?? null,
+                    // Alleen de velden die het formulier kent; geen vrije sleutels.
+                    'details' => Arr::only($kind['details'] ?? [], ['kledingmaat', 'niveau', 'medisch']) ?: null,
                 ]);
 
                 $inschrijving->forceFill(['player_id' => $speler->id])->save();
