@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Uitnodigen: trainers en ouders, één tegelijk of een hele lijst.
-    Route::post('uitnodigingen', [InvitationController::class, 'store'])->name('invitations.store');
+    Route::post('uitnodigingen', [InvitationController::class, 'store'])->middleware('throttle:20,1,invitations')->name('invitations.store');
     // Elke keer opnieuw versturen is een mail; niet eindeloos achter elkaar.
     Route::post('uitnodigingen/{invitation}/opnieuw', [InvitationController::class, 'resend'])
         ->middleware('throttle:6,1,invitation-resend')

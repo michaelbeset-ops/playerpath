@@ -75,7 +75,8 @@ Route::middleware(['auth', 'verified', 'feature:betalingen'])->group(function ()
  * voor het gezin dat net is ingeschreven en nog geen wachtwoord heeft gekozen.
  * De handtekening is hier het slot; zie Support\Payments\PaymentLink.
  */
-Route::middleware('signed')->group(function () {
+// Ook begrensd: elke keer 'betalen' is een aanroep bij de betaalprovider.
+Route::middleware(['signed', 'throttle:30,1'])->group(function () {
     Route::get('betalen/{payment}', [PublicCheckoutController::class, 'show'])->name('public-pay.show');
     Route::post('betalen/{payment}', [PublicCheckoutController::class, 'pay'])->name('public-pay.pay');
     Route::get('betalen/{payment}/terug', [PublicCheckoutController::class, 'return'])->name('public-pay.return');
@@ -90,4 +91,6 @@ Route::middleware('signed')->group(function () {
  * De webhook van de betaalprovider. Geen auth en geen sessie: dit is
  * server-naar-server. Zie WebhookController voor waarom hij altijd 200 geeft.
  */
-Route::post('webhooks/mollie', WebhookController::class)->name('webhooks.mollie');
+// Begrensd per adres: elke melding is een aanroep bij Mollie, en die telt
+// mee voor de limiet van de school. Mollie zelf komt hier nooit bij in de buurt.
+Route::post('webhooks/mollie', WebhookController::class)->middleware('throttle:300,1')->name('webhooks.mollie');

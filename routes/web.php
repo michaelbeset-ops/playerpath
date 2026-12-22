@@ -14,6 +14,7 @@ use App\Http\Controllers\Players\BadgeSettingsController;
 use App\Http\Controllers\Players\BirthdayController;
 use App\Http\Controllers\Players\PlayerDataController;
 use App\Http\Controllers\Pwa\ManifestController;
+use App\Http\Controllers\Schools\CardSettingsController;
 use App\Http\Controllers\Schools\EnrollmentSettingsController;
 use App\Http\Controllers\Schools\LocationController;
 use App\Http\Controllers\Schools\SeasonController;
@@ -59,7 +60,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Overzichten exporteren (eigenaar). Zie Support/Exports.
     Route::middleware('feature:exports')->group(function () {
         Route::get('exports', [ExportController::class, 'index'])->name('exports.index');
-        Route::get('exports/{key}', [ExportController::class, 'download'])->name('exports.download');
+        Route::get('exports/{key}', [ExportController::class, 'download'])->middleware('throttle:20,1,exports')->name('exports.download');
     });
 
     // Wat de school naar buiten kan laten zien. Alleen de eigenaar.
@@ -86,9 +87,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('seizoen', [SeasonController::class, 'update'])->name('season.update');
     Route::post('seizoen/afsluiten', [SeasonController::class, 'close'])->name('season.close');
     // De spelerskaart: prestatie of inzet, en de knoppen die erbij horen.
-    Route::get('instellingen/spelerskaart', [\App\Http\Controllers\Schools\CardSettingsController::class, 'edit'])->name('card-settings.edit');
-    Route::patch('instellingen/spelerskaart', [\App\Http\Controllers\Schools\CardSettingsController::class, 'update'])->name('card-settings.update');
-    Route::post('instellingen/spelerskaart/variant', [\App\Http\Controllers\Schools\CardSettingsController::class, 'mode'])->name('card-settings.mode');
+    Route::get('instellingen/spelerskaart', [CardSettingsController::class, 'edit'])->name('card-settings.edit');
+    Route::patch('instellingen/spelerskaart', [CardSettingsController::class, 'update'])->name('card-settings.update');
+    Route::post('instellingen/spelerskaart/variant', [CardSettingsController::class, 'mode'])->name('card-settings.mode');
 
     Route::get('branding', [BrandingController::class, 'edit'])->name('branding.edit');
     Route::post('branding', [BrandingController::class, 'update'])->name('branding.update');
