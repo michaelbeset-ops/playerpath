@@ -1,0 +1,26 @@
+# De app-schil. De projectmappen android/ en ios/ gaan wél mee in git: daar
+# staan de rechten, het icoon en de instellingen in die de stores lezen.
+node_modules/
+
+# Android: bouwmappen en machine-eigen paden.
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/app/release/
+*.keystore
+*.jks
+
+# iOS: CocoaPods en bouwmappen.
+ios/App/Pods/
+ios/App/build/
+ios/App/output/
+ios/App/Podfile.lock
+ios/DerivedData/
+*.xcuserdatad/
+
+# Door Capacitor gekopieerd vanuit www/.
+android/app/src/main/assets/public/
+ios/App/App/public/
+keystore.properties

@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthBase from '@/layouts/AuthLayout.vue';
+import { inAppSchil } from '@/lib/appSchil';
 import { Head, useForm } from '@inertiajs/vue3';
 import { LoaderCircle } from 'lucide-vue-next';
 
@@ -17,7 +18,10 @@ defineProps<{
 const form = useForm({
     email: '',
     password: '',
-    remember: false,
+    // In de app uit de store staat "onthoud mij" aan: daar is het je eigen
+    // telefoon, en elke dag opnieuw inloggen in een app is waar je afhaakt.
+    // Uitvinken kan gewoon. In de browser blijft het uit.
+    remember: inAppSchil(),
 });
 
 const submit = () => {

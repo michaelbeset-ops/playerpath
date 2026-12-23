@@ -1,0 +1,29 @@
+{
+    "name": "playerpath-mobiel",
+    "version": "1.0.0",
+    "private": true,
+    "description": "De app-schil rond app.playerpath.nl voor de App Store en de Play Store (Capacitor).",
+    "scripts": {
+        "sync": "cap sync",
+        "assets": "node maak-assets.mjs && capacitor-assets generate --assetPath assets --iconBackgroundColor '#0B1220' --iconBackgroundColorDark '#0B1220' --splashBackgroundColor '#111A2E' --splashBackgroundColorDark '#111A2E'",
+        "android": "cap open android",
+        "ios": "cap open ios"
+    },
+    "dependencies": {
+        "@capacitor/android": "^7.0.0",
+        "@capacitor/app": "^7.0.0",
+        "@capacitor/browser": "^7.0.0",
+        "@capacitor/core": "^7.0.0",
+        "@capacitor/filesystem": "^7.1.9",
+        "@capacitor/ios": "^7.0.0",
+        "@capacitor/share": "^7.0.4",
+        "@capacitor/splash-screen": "^7.0.0",
+        "@capacitor/status-bar": "^7.0.0"
+    },
+    "devDependencies": {
+        "@capacitor/assets": "^3.0.5",
+        "@capacitor/cli": "^7.0.0",
+        "sharp": "^0.34.0",
+        "typescript": "^5.9.3"
+    }
+}

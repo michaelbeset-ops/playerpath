@@ -1,5 +1,6 @@
 import { niveauVoor, STANDAARD_NIVEAUS } from '@/lib/grade';
 import type { Kaart } from '@/components/PlayerCardVisual.vue';
+import { deelBestandInApp, kanBestandDelen } from '@/lib/appSchil';
 
 /**
  * De spelerskaart als afbeelding, in story-formaat (1080 × 1920).
@@ -461,7 +462,15 @@ const download = (blob: Blob, naam: string) => {
  */
 export async function slaKaartOp(card: Kaart, link: string | null, sticker: string | null = null): Promise<DeelUitkomst> {
     try {
-        download(await renderKaartStory(card, { voet: link, sticker }), bestandsnaam(card));
+        const blob = await renderKaartStory(card, { voet: link, sticker });
+
+        // In de app bestaat downloaden niet: daar opent het deelmenu, met
+        // "Bewaar afbeelding" erin. Zie lib/appSchil.ts.
+        if (kanBestandDelen()) {
+            return await deelBestandInApp(blob, bestandsnaam(card), { titel: `Spelerskaart van ${card.first_name}` });
+        }
+
+        download(blob, bestandsnaam(card));
 
         return 'gedownload';
     } catch {
@@ -485,6 +494,12 @@ export async function deelKaartAlsAfbeelding(card: Kaart, link: string | null, s
     const naam = bestandsnaam(card);
     const bestand = new File([blob], naam, { type: 'image/png' });
     const tekst = `De spelerskaart van ${card.first_name}` + (card.overall !== null && card.grading !== 'kleuren' ? ` · rating ${card.overall}` : '') + (link ? `\n${link}` : '');
+
+    // In de app via het deelmenu van de telefoon zelf; de Web Share API is
+    // in de webview van de app niet overal aanwezig.
+    if (kanBestandDelen()) {
+        return deelBestandInApp(blob, naam, { titel: `Spelerskaart van ${card.first_name}`, tekst });
+    }
 
     const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
 

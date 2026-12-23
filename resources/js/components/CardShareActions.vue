@@ -50,13 +50,26 @@ const bewaar = async () => {
     start();
     const uitkomst = await slaKaartOp(props.card, props.link, props.sticker ?? null);
     bezig.value = false;
-    melding.value = uitkomst === 'gedownload' ? 'Kaart opgeslagen in je foto’s of downloads.' : 'Het opslaan is niet gelukt. Probeer het nog eens.';
+    // In de app opent "opslaan" het deelmenu (met "Bewaar afbeelding");
+    // wat de ouder daarin kiest weten we niet, dus dan zeggen we niets.
+    melding.value = {
+        gedownload: 'Kaart opgeslagen in je foto’s of downloads.',
+        gedeeld: null,
+        geannuleerd: null,
+        mislukt: 'Het opslaan is niet gelukt. Probeer het nog eens.',
+    }[uitkomst];
 };
 
 const naarSnapchat = async () => {
     start();
     const uitkomst = await slaKaartOp(props.card, props.link, props.sticker ?? null);
     bezig.value = false;
+
+    // In de app staat Snapchat gewoon in het deelmenu dat net openging: de
+    // omweg via je foto's is daar niet nodig.
+    if (uitkomst === 'gedeeld' || uitkomst === 'geannuleerd') {
+        return;
+    }
 
     if (uitkomst !== 'gedownload') {
         melding.value = 'Het opslaan is niet gelukt. Probeer het nog eens.';

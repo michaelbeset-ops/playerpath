@@ -1,0 +1,87 @@
+name: app-check
+
+# Bouwt de app-schil uit mobiel/ voor iOS en Android, zonder ondertekenen.
+# Dit is een controle, geen release: kan het iOS-project nog compileren (met
+# alle plug-ins en CocoaPods), en het Android-project ook? De echte build voor
+# TestFlight draait in Codemagic (codemagic.yaml). Zie APP-STORES.md.
+
+on:
+  pull_request:
+    paths:
+      - 'mobiel/**'
+      - 'codemagic.yaml'
+      - '.github/workflows/app-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - name: Schil installeren
+        working-directory: mobiel
+        run: npm ci
+
+      - name: Capacitor klaarzetten (ook CocoaPods)
+        working-directory: mobiel
+        run: npx cap sync ios
+
+      - name: Compileren voor de simulator, zonder ondertekenen
+        working-directory: mobiel/ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - name: Schil installeren
+        working-directory: mobiel
+        run: npm ci
+
+      - name: Capacitor klaarzetten
+        working-directory: mobiel
+        run: npx cap sync android
+
+      - name: Bouwen (debug, alleen als controle)
+        working-directory: mobiel/android
+        run: ./gradlew assembleDebug --no-daemon

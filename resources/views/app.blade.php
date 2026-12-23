@@ -60,7 +60,9 @@
         <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
             (function () {
                 var q = function (m) { return window.matchMedia && window.matchMedia(m).matches; };
-                if (q('(display-mode: standalone)') || q('(display-mode: minimal-ui)') || q('(display-mode: fullscreen)') || window.navigator.standalone === true) {
+                // De app uit de App Store of Play Store (map mobiel/) zet
+                // "PlayerPathApp" in de user agent; dat is ook een app.
+                if (q('(display-mode: standalone)') || q('(display-mode: minimal-ui)') || q('(display-mode: fullscreen)') || window.navigator.standalone === true || /PlayerPathApp/.test(window.navigator.userAgent)) {
                     document.documentElement.classList.add('pp-app');
                 }
             })();

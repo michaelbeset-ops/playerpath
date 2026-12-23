@@ -5,6 +5,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import type { DefineComponent } from 'vue';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
+import { vangDownloadsInApp } from './lib/appSchil';
 
 // Eigen omgevingsvariabelen; import.meta.env en glob komen uit vite/client.
 declare global {
@@ -66,3 +67,10 @@ router.on('before', (event) => {
         router.flushAll();
     }
 });
+
+/*
+ * In de app uit de App Store en de Play Store gaan downloads (overzichten,
+ * inzageverzoek) via het deelmenu van de telefoon: de webview van de app doet
+ * zelf niets met een download. In een browser doet dit niets.
+ */
+vangDownloadsInApp();
