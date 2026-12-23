@@ -51,7 +51,9 @@ in App Store Connect.
    capabilities.
 3. **App aanmaken in App Store Connect.** Apps → **+** → New App: iOS, naam
    `PlayerPath`, taal Nederlands, de bundel-id uit stap 2, SKU `playerpath`.
-4. **Codemagic** (eenmalig per team, geldt ook voor B-Organized):
+4. **Codemagic** (de sleutel `Apple` geldt ook voor B-Organized; de groep
+   `apple_signing` zet je met een persoonlijk account per app, onder de app →
+   Environment variables):
    API-sleutel uit App Store Connect (Users and Access → Integrations → App
    Store Connect API, toegang App Manager) als integratie met de naam
    **`Apple`**, en de groep **`apple_signing`** met de geheime variabele
