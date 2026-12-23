@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Branding;
 
 use App\Http\Controllers\Controller;
+use App\Rules\ReasonableImageSize;
 use App\Support\Branding\BrandColor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,7 +53,7 @@ class BrandingController extends Controller
         $validated = $request->validate([
             'brand_color' => ['nullable', 'string', 'max:7'],
             // 1 MB is ruim voor een logo en houdt een ingescande poster buiten.
-            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024'],
+            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024', new ReasonableImageSize],
             'remove_logo' => ['nullable', 'boolean'],
         ], [
             'logo.image' => 'Kies een afbeelding.',

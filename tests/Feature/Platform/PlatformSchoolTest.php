@@ -253,8 +253,9 @@ class PlatformSchoolTest extends TestCase
 
         $this->actingAs($this->beheerder)->patch("/beheer/scholen/{$school->id}/status");
 
-        // SetCurrentSchool weigert een inactieve school; dat gold al en blijft.
-        $this->actingAs($eigenaar)->get('/dashboard')->assertForbidden();
+        // SetCurrentSchool weigert een inactieve school: uitgelogd, met de reden.
+        $this->actingAs($eigenaar)->get('/dashboard')->assertRedirect('/login')->assertSessionHas('status');
+        $this->assertGuest();
     }
 
     public function test_zoeken_en_filteren_op_status(): void

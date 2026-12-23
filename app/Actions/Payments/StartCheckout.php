@@ -32,6 +32,13 @@ class StartCheckout
             return null;
         }
 
+        // Betaald, geannuleerd of al onderweg (een incasso, een bank die nog
+        // verwerkt): geen nieuwe checkout. Die zou het kenmerk van de lopende
+        // betaling overschrijven, en de ouder liet dan twee keer afschrijven.
+        if (! $payment->status->isPayable()) {
+            return null;
+        }
+
         if ($payment->checkout_url !== null && $payment->status === PaymentStatus::Open) {
             return $payment->checkout_url;
         }

@@ -54,12 +54,23 @@ final readonly class BillingPeriod
             return new self($start, $start);
         }
 
-        // Hoeveel hele termijnen zijn er verstreken sinds de start.
+        // Hoeveel hele termijnen zijn er verstreken sinds de start. Altijd
+        // vanaf de oorspronkelijke startdatum gerekend en zonder overloop: een
+        // abonnement van 31 januari loopt op 28 februari, 31 maart, 30 april.
+        // Met gewone addMonths werd 31 januari + 1 maand 3 maart, en kwam er
+        // op 1 maart een rekening voor een periode die pas op 3 maart begon.
+        $termijn = fn (int $n) => $start->addMonthsNoOverflow($n * $maanden);
         $verstreken = intdiv((int) $start->diffInMonths($op), $maanden);
 
-        $periodeStart = $start->addMonths($verstreken * $maanden);
+        while ($termijn($verstreken + 1)->lte($op)) {
+            $verstreken++;
+        }
 
-        return new self($periodeStart, $periodeStart->addMonths($maanden)->subDay());
+        while ($verstreken > 0 && $termijn($verstreken)->gt($op)) {
+            $verstreken--;
+        }
+
+        return new self($termijn($verstreken), $termijn($verstreken + 1)->subDay());
     }
 
     /** Kort en leesbaar, bijvoorbeeld "september 2026" of "sep 2026 - nov 2026". */

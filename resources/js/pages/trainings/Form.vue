@@ -38,6 +38,8 @@ const props = defineProps<{
     ageCategories: { key: string; label: string }[];
     audiences: Record<string, string>;
     gatewayConnected: boolean;
+    canManageLocations: boolean;
+    canCreateGroups: boolean;
 }>();
 
 const bewerken = computed(() => props.training !== null);
@@ -125,14 +127,27 @@ const opslaan = () => {
                 <TriangleAlert class="mt-0.5 size-5 shrink-0 text-warning" />
                 <div class="min-w-0">
                     <p class="font-medium">Je hebt nog geen locatie</p>
-                    <p class="mt-1 text-muted-foreground">Ouders zien bij de training waar ze moeten zijn. Zet eerst je locatie neer, dan kies je hem hier.</p>
-                    <Link href="/locaties" class="mt-2 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
+                    <p v-if="canManageLocations" class="mt-1 text-muted-foreground">
+                        Ouders zien bij de training waar ze moeten zijn. Zet eerst je locatie neer, dan kies je hem hier.
+                    </p>
+                    <p v-else class="mt-1 text-muted-foreground">
+                        Ouders zien bij de training waar ze moeten zijn. Vraag de eigenaar van de school om de locatie neer te zetten.
+                    </p>
+                    <Link
+                        v-if="canManageLocations"
+                        href="/locaties"
+                        class="mt-2 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+                    >
                         Eerst een locatie toevoegen
                     </Link>
                 </div>
             </div>
 
-            <form v-if="groups.length || prive" class="mt-6 space-y-5 rounded-xl border border-border bg-card p-5 shadow-sm" @submit.prevent="opslaan">
+            <form
+                v-if="groups.length || prive"
+                class="mt-6 space-y-5 rounded-xl border border-border bg-card p-5 shadow-sm"
+                @submit.prevent="opslaan"
+            >
                 <div v-if="prive" class="rounded-lg border border-border bg-background p-3 text-sm">
                     <p class="font-medium">{{ training?.label }}</p>
                     <p class="mt-0.5 text-xs text-muted-foreground">Een privétraining hoort bij één kind en niet bij een groep.</p>
@@ -328,9 +343,10 @@ const opslaan = () => {
                     <p v-if="vrijeLocatie && form.location_id === null" class="text-xs text-muted-foreground">
                         Nu: {{ vrijeLocatie }}. Dat blijft staan zolang je hier niets kiest.
                     </p>
-                    <p v-if="!locations.length" class="text-xs text-muted-foreground">
+                    <p v-if="!locations.length && canManageLocations" class="text-xs text-muted-foreground">
                         Je hebt nog geen locaties.
-                        <Link href="/locaties" class="font-medium text-primary underline underline-offset-4">Zet er een neer</Link>, dan staat hij hier.
+                        <Link href="/locaties" class="font-medium text-primary underline underline-offset-4">Zet er een neer</Link>, dan staat hij
+                        hier.
                     </p>
                     <InputError :message="form.errors.location_id" />
                 </div>
@@ -383,17 +399,24 @@ const opslaan = () => {
                 <TriangleAlert class="mx-auto size-6 text-warning" />
                 <p class="mt-2 font-medium">Eerst een groep nodig</p>
                 <p class="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-                    Een training hoort altijd bij een groep: wie erin zit, staat op de aanwezigheidslijst. De volgorde is locatie → groep →
-                    training.
+                    Een training hoort altijd bij een groep: wie erin zit, staat op de aanwezigheidslijst. De volgorde is locatie → groep → training.
+                </p>
+                <p v-if="!canCreateGroups" class="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+                    Vraag de eigenaar van de school om een groep aan te maken.
                 </p>
                 <div class="mt-4 flex flex-col items-center gap-2">
                     <Link
+                        v-if="canCreateGroups"
                         href="/groups/create"
                         class="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
                     >
                         Groep aanmaken
                     </Link>
-                    <Link v-if="!locations.length" href="/locaties" class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">
+                    <Link
+                        v-if="!locations.length && canManageLocations"
+                        href="/locaties"
+                        class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4"
+                    >
                         Nog geen locatie? Begin daar
                     </Link>
                 </div>

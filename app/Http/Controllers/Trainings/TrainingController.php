@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Trainings\TrainingRequest;
 use App\Models\Group;
 use App\Models\Location;
+use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Training;
 use App\Models\TrainingEnrollment;
@@ -18,11 +19,13 @@ use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
 use App\Support\PlayerCard\BadgeSettings;
+use App\Support\Rating\RatingSettings;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Trainings\FamilyTrainings;
 use App\Support\Trainings\VisibleTrainings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -219,8 +222,8 @@ class TrainingController extends Controller
                 'audience_label' => $training->audience->label(),
             ],
             // Inzetkaart: na de training inzet geven, en bij een cursus het begin- en eindniveau.
-            'effortFlow' => $mag && \App\Support\Rating\RatingSettings::for($user->school)->usesEffort(),
-            'course' => $mag && \App\Support\Rating\RatingSettings::for($user->school)->usesEffort() ? EffortController::cursus($training) : null,
+            'effortFlow' => $mag && RatingSettings::for($user->school)->usesEffort(),
+            'course' => $mag && RatingSettings::for($user->school)->usesEffort() ? EffortController::cursus($training) : null,
             'players' => $spelers->values()->map(function (Player $speler) use ($aanwezigheid, $training) {
                 $aanmelding = $training->enrollments->firstWhere('player_id', $speler->id);
                 $los = $training->isLooseParticipant($speler->id);
@@ -295,7 +298,25 @@ class TrainingController extends Controller
     {
         $this->authorize('delete', $training);
 
-        $training->delete();
+        // Rekeningen van losse aanmeldingen. Is er al voor betaald (of loopt
+        // een betaling), dan verwijderen we niet: dan raakt het geld zijn
+        // training kwijt. Afzeggen houdt alles bij elkaar en laat de ouders
+        // het weten. Wat nog open staat vervalt mee; anders bleef de ouder
+        // herinneringen krijgen voor een training die er niet meer is.
+        $rekeningen = Payment::query()
+            ->whereIn('training_enrollment_id', $training->enrollments()->select('id'))
+            ->get();
+
+        if ($rekeningen->contains(fn (Payment $p) => in_array($p->status, [PaymentStatus::Paid, PaymentStatus::Pending, PaymentStatus::PartiallyRefunded], true))) {
+            return back()->with('error', 'Voor deze training is al betaald. Zeg hem af in plaats van hem te verwijderen; dan krijgen de ouders bericht en blijft de betaling bij de training.');
+        }
+
+        DB::transaction(function () use ($training, $rekeningen) {
+            $rekeningen->filter(fn (Payment $p) => $p->status->isPayable())
+                ->each(fn (Payment $p) => $p->forceFill(['status' => PaymentStatus::Cancelled])->save());
+
+            $training->delete();
+        });
 
         return redirect()
             ->route('trainings.index')
@@ -351,6 +372,10 @@ class TrainingController extends Controller
             'availableTrainers' => $this->beschikbareTrainers(),
             'locations' => Location::active()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Location $locatie) => ['id' => $locatie->id, 'name' => $locatie->name]),
+            // Een trainer mag trainingen plannen maar geen locaties beheren:
+            // de link "zet er een neer" leidde hem naar een 403.
+            'canManageLocations' => request()->user()?->can('create', Location::class) ?? false,
+            'canCreateGroups' => request()->user()?->can('create', Group::class) ?? false,
             'groups' => Group::where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'age_category']),

@@ -4,6 +4,7 @@ use App\Http\Controllers\Clients\ClientDirectoryController;
 use App\Http\Controllers\Goals\GoalController;
 use App\Http\Controllers\Groups\GroupController;
 use App\Http\Controllers\Media\PhotoController;
+use App\Http\Controllers\Offerings\CourseProgressController;
 use App\Http\Controllers\Players\ChildCardController;
 use App\Http\Controllers\Players\GuardianController;
 use App\Http\Controllers\Players\PlayerBadgeController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Reports\TrainingReportController;
 use App\Http\Controllers\Staff\AvailabilityController;
 use App\Http\Controllers\Staff\StaffController;
 use App\Http\Controllers\Staff\TrainerController;
+use App\Http\Controllers\Trainings\EffortController;
 use App\Http\Middleware\PreventSearchIndexing;
 use Illuminate\Support\Facades\Route;
 
@@ -42,13 +44,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // De inzetkaart: na de training per kind aanwezig, inzet en houding.
         // "klaar" staat vóór de gewone route, net als bij de rapporten.
-        Route::get('trainings/{training}/inzet/klaar', [\App\Http\Controllers\Trainings\EffortController::class, 'summary'])->name('trainings.effort.summary');
-        Route::get('trainings/{training}/inzet', [\App\Http\Controllers\Trainings\EffortController::class, 'show'])->name('trainings.effort.show');
-        Route::post('trainings/{training}/inzet/{player}', [\App\Http\Controllers\Trainings\EffortController::class, 'store'])->name('trainings.effort.store');
+        Route::get('trainings/{training}/inzet/klaar', [EffortController::class, 'summary'])->name('trainings.effort.summary');
+        Route::get('trainings/{training}/inzet', [EffortController::class, 'show'])->name('trainings.effort.show');
+        Route::post('trainings/{training}/inzet/{player}', [EffortController::class, 'store'])->name('trainings.effort.store');
 
         // Begin- en eindniveau per cursus of blok, in kleuren.
-        Route::get('aanbod/{product}/voortgang', [\App\Http\Controllers\Offerings\CourseProgressController::class, 'index'])->name('offerings.progress');
-        Route::post('aanbod/{product}/voortgang/{player}', [\App\Http\Controllers\Offerings\CourseProgressController::class, 'store'])->name('offerings.progress.store');
+        Route::get('aanbod/{product}/voortgang', [CourseProgressController::class, 'index'])->name('offerings.progress');
+        Route::post('aanbod/{product}/voortgang/{player}', [CourseProgressController::class, 'store'])->name('offerings.progress.store');
 
         // Fase 5: groei over de tijd en de tijdlijn.
         Route::get('players/{player}/progress', [PlayerProgressController::class, 'show'])->name('players.progress');
@@ -66,10 +68,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // De deel-link aan- en uitzetten. De publieke pagina zelf staat hieronder,
     // bewust buiten de auth-groep.
-    Route::post('players/{player}/share', [SharedCardController::class, 'store'])->name('players.share');
+    // Aanmaken alleen met de kaart in het pakket; intrekken kan altijd, zodat
+    // een link die nog rondgaat ook na het uitzetten weg kan.
+    Route::post('players/{player}/share', [SharedCardController::class, 'store'])->middleware('feature:ontwikkeling')->name('players.share');
     Route::delete('players/{player}/share', [SharedCardController::class, 'destroy'])->name('players.unshare');
     // De kind-link: aanmaken (of vernieuwen) en intrekken. Zelfde poort als delen.
-    Route::post('players/{player}/kind-link', [ChildCardController::class, 'store'])->name('players.child-link.store');
+    Route::post('players/{player}/kind-link', [ChildCardController::class, 'store'])->middleware('feature:ontwikkeling')->name('players.child-link.store');
     Route::delete('players/{player}/kind-link', [ChildCardController::class, 'destroy'])->name('players.child-link.destroy');
 
     // Klanten: de spelers, met hun ouders uitklapbaar eronder. Eén lijst, want
@@ -113,7 +117,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('groups/{group}/spelers/{player}', [GroupController::class, 'detachPlayer'])->name('groups.players.detach');
 
     Route::post('players/{player}/guardians', [GuardianController::class, 'store'])->name('guardians.store');
-    Route::post('players/{player}/guardians/invite', [GuardianController::class, 'invite'])->name('guardians.invite');
+    Route::post('players/{player}/guardians/invite', [GuardianController::class, 'invite'])->middleware('throttle:10,1,guardian-invite')->name('guardians.invite');
     Route::delete('players/{player}/guardians/{guardian}', [GuardianController::class, 'destroy'])->name('guardians.destroy');
 });
 

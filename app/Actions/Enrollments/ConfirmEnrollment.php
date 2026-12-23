@@ -6,6 +6,7 @@ use App\Actions\Offerings\JoinOffering;
 use App\Actions\Payments\GeneratePayments;
 use App\Actions\Products\SellProduct;
 use App\Enums\EnrollmentStatus;
+use App\Enums\Feature;
 use App\Enums\OrderStatus;
 use App\Enums\ParticipationStatus;
 use App\Enums\PaymentOptionType;
@@ -18,6 +19,7 @@ use App\Models\PaymentOption;
 use App\Models\Product;
 use App\Models\Subscription;
 use App\Notifications\InschrijvingGoedgekeurd;
+use App\Support\Features\Features;
 use App\Support\Money\SplitAmount;
 use Illuminate\Support\Facades\DB;
 
@@ -49,6 +51,16 @@ class ConfirmEnrollment
     /** De order open zetten (rekeningen maken), of meteen bevestigen als er niets te betalen valt. */
     public function openOrConfirm(Enrollment $enrollment, ?Order $order): void
     {
+        // Geen betalingen in het pakket: dan regelt de school het geld buiten
+        // PlayerPath. Rekeningen maken zou de inschrijving laten wachten op
+        // een betaling die niemand kan doen of afvinken (/payments bestaat
+        // dan niet), dus is hij meteen rond.
+        if (! Features::enabledFor($enrollment->school, Feature::Betalingen)) {
+            $this->confirm($enrollment);
+
+            return;
+        }
+
         // Niets te betalen, of al betaald (bijvoorbeeld: betaald, toen op de
         // wachtlijst beland omdat het vol zat, en nu alsnog uitgenodigd).
         if ($order === null || $order->total_cents <= 0 || $order->status === OrderStatus::Paid) {
@@ -221,7 +233,11 @@ class ConfirmEnrollment
                         'interval' => $optie->interval ?? 'monthly',
                         'status' => SubscriptionStatus::Active,
                         'payment_method' => $enrollment->payment_method,
-                        'starts_on' => now()->toDateString(),
+                        // Betalen vanaf de eerste training, niet vanaf de dag
+                        // van goedkeuring: een blok van september dat in juni
+                        // wordt goedgekeurd kreeg anders drie maanden extra
+                        // op de rekening.
+                        'starts_on' => ($aanbod->starts_on !== null && $aanbod->starts_on->isFuture() ? $aanbod->starts_on : now())->toDateString(),
                         'ends_on' => $aanbod->stops_at_end ? $aanbod->ends_on : null,
                     ]);
 

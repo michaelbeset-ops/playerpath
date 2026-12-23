@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Http\Controllers\Platform\ImpersonationController;
+use App\Support\Platform\PlatformAudit;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,6 +20,12 @@ class BlockAccountManagementWhileImpersonating
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->hasSession() && ImpersonationController::verlopen($request)) {
+            return $request->expectsJson()
+                ? abort(409, 'Het meekijken is gestopt.')
+                : redirect('/beheer')->with('status', 'Het meekijken is na een uur vanzelf gestopt. Je bent terug in het platformbeheer.');
+        }
+
         $geheim = $request->routeIs('two-factor.*', 'email.confirm');
         $wijziging = ! $request->isMethodSafe() && $request->routeIs(
             'profile.*',
@@ -33,6 +40,24 @@ class BlockAccountManagementWhileImpersonating
                 ->with('error', 'Tijdens het meekijken kun je dit account niet wijzigen.');
         }
 
-        return $next($request);
+        $response = $next($request);
+
+        // Alles wat een beheerder tijdens het meekijken verandert, komt op
+        // zijn naam in het logboek. Anders staat er later alleen dat "de
+        // eigenaar" een speler verwijderde of een betaling op ontvangen zette.
+        if (! $request->isMethodSafe()
+            && ! $request->routeIs('impersonate.stop', 'platform.impersonate')
+            && $request->hasSession()
+            && $request->session()->has(ImpersonationController::SESSIE)
+            && $request->user() !== null) {
+            app(PlatformAudit::class)->account(
+                $request->user(),
+                'impersonation.action',
+                $request->method().' '.($request->route()?->getName() ?? $request->path()),
+                ['path' => '/'.ltrim($request->path(), '/'), 'status' => $response->getStatusCode()],
+            );
+        }
+
+        return $response;
     }
 }

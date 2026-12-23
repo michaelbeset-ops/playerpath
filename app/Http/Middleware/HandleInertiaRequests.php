@@ -75,7 +75,11 @@ class HandleInertiaRequests extends Middleware
             // Staat de demo-provider aan, dan zegt elk betaalscherm dat.
             'paymentsDemo' => $this->paymentsDemo(),
             'auth' => [
-                'user' => $request->user(),
+                // Alleen wat de app over jezelf laat zien. Niet het model: dat
+                // nam elke geladen relatie mee, zoals het hele schoolrecord met
+                // de interne notities van het platformbeheer en de contact- en
+                // abonnementsgegevens, naar elke ouder en speler.
+                'user' => $request->user()?->only(['id', 'name', 'email', 'email_verified_at', 'photo_url', 'created_at', 'updated_at']),
                 'roles' => $request->user()?->getRoleNames()->all() ?? [],
             ],
             'school' => fn () => app(Tenancy::class)->school()?->only(['id', 'name']),

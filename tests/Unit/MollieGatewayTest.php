@@ -61,9 +61,21 @@ class MollieGatewayTest extends TestCase
 
     public function test_een_openstaande_betaling_blijft_openstaan(): void
     {
-        foreach (['open', 'pending', 'authorized'] as $status) {
-            $this->assertSame(PaymentStatus::Open, MollieGateway::toStatus($this->mollie(['status' => $status])));
+        $this->assertSame(PaymentStatus::Open, MollieGateway::toStatus($this->mollie(['status' => 'open'])));
+    }
+
+    /**
+     * Een ingediende incasso of een betaling die de bank nog verwerkt is
+     * onderweg, niet open. Als "open" kreeg de ouder een knop om nog eens te
+     * betalen, en herinneringen: dubbel betaald.
+     */
+    public function test_een_betaling_die_onderweg_is_staat_in_behandeling(): void
+    {
+        foreach (['pending', 'authorized'] as $status) {
+            $this->assertSame(PaymentStatus::Pending, MollieGateway::toStatus($this->mollie(['status' => $status])));
         }
+
+        $this->assertFalse(PaymentStatus::Pending->isPayable());
     }
 
     public function test_een_stornering_wint_van_betaald(): void

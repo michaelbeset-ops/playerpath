@@ -2,9 +2,15 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\MandateStatus;
 use App\Enums\Role;
+use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\Mandate;
+use App\Models\Payment;
+use App\Models\Player;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Support\Security\AccountSecurity;
 use Illuminate\Http\RedirectResponse;
@@ -80,6 +86,10 @@ class ProfileController extends Controller
             }
         }
 
+        if ($reden = $this->lopendeAfspraken($user)) {
+            throw ValidationException::withMessages(['password' => $reden]);
+        }
+
         Auth::logout();
 
         // Meldingen hangen polymorf aan de gebruiker en hebben geen
@@ -91,5 +101,46 @@ class ProfileController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    /**
+     * Waarom een ouder zijn account nu niet kan verwijderen, of null.
+     *
+     * Met het account gingen zijn machtigingen mee (en daarmee de incasso van
+     * een lopend abonnement), terwijl het abonnement doorliep en de rekeningen
+     * bleven komen, zonder iemand die ze kon zien of betalen. De school wist
+     * van niets. Eerst opzeggen of afrekenen; gaat het kind ook met een andere
+     * ouder door, dan is er niets aan de hand.
+     */
+    protected function lopendeAfspraken(User $user): ?string
+    {
+        $alleenIk = $user->children()->get()
+            ->filter(fn (Player $kind) => $kind->guardians()->whereKeyNot($user->id)->doesntExist())
+            ->pluck('id');
+
+        $machtiging = Mandate::withoutSchoolScope()
+            ->where('user_id', $user->id)
+            ->whereIn('status', [MandateStatus::Valid->value, MandateStatus::Pending->value])
+            ->exists();
+
+        $abonnement = $alleenIk->isNotEmpty() && Subscription::withoutSchoolScope()
+            ->whereIn('player_id', $alleenIk)
+            ->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::PaymentFailed->value, SubscriptionStatus::Paused->value, SubscriptionStatus::CancellationPlanned->value])
+            ->exists();
+
+        $rekening = $alleenIk->isNotEmpty() && Payment::withoutSchoolScope()
+            ->whereIn('player_id', $alleenIk)
+            ->outstanding()
+            ->exists();
+
+        if (! $machtiging && ! $abonnement && ! $rekening) {
+            return null;
+        }
+
+        return 'Je hebt nog '.match (true) {
+            $abonnement => 'een lopend abonnement',
+            $rekening => 'een openstaande rekening',
+            default => 'een machtiging voor automatische incasso',
+        }.' bij de school. Zeg het eerst op of reken het af, of neem contact op met de school. Daarna kun je je account verwijderen.';
     }
 }

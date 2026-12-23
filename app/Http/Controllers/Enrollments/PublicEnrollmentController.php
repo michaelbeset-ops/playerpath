@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Enrollments;
 
 use App\Actions\Enrollments\SubmitEnrollment;
+use App\Enums\Feature;
 use App\Enums\PlayerPosition;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\ValidateCsrfTokens;
 use App\Models\ConsentDocument;
 use App\Models\PaymentOption;
 use App\Models\Product;
@@ -14,6 +16,7 @@ use App\Support\Branding\Branding;
 use App\Support\Enrollment\EnrollmentForm;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Enrollment\OrderBuilder;
+use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
@@ -54,11 +57,24 @@ class PublicEnrollmentController extends Controller
 
     public function show(Request $request, School $school): Response
     {
-        abort_unless($school->is_active, 404);
+        $this->openVoorInschrijving($school);
 
+        return $this->pagina($request, $school, session('enrollment_submitted'));
+    }
+
+    /**
+     * De pagina zelf. Ook het antwoord op een inzending zonder sessie: zie
+     * store(). Dan komen de fouten of de bevestiging direct mee, omdat een
+     * redirect met een flash-melding zonder sessie niets meer weet.
+     *
+     * @param  array<string, mixed>|null  $ingediend
+     * @param  array<string, string>  $fouten
+     */
+    protected function pagina(Request $request, School $school, ?array $ingediend, array $fouten = []): Response
+    {
         $ouder = $this->ouder($request, $school);
 
-        return $this->tenancy->forSchool($school, function () use ($request, $school, $ouder) {
+        return $this->tenancy->forSchool($school, function () use ($request, $school, $ouder, $ingediend, $fouten) {
             $instellingen = EnrollmentSettings::for($school);
 
             $aanbod = Product::query()
@@ -88,7 +104,8 @@ class PublicEnrollmentController extends Controller
                 'config' => $this->form->for($school, $instellingen, $ouder),
                 // Na het inloggen terug naar deze pagina, met het gekozen aanbod.
                 'loginUrl' => route('login', ['redirect' => '/'.ltrim($request->getRequestUri(), '/')]),
-                'submitted' => session('enrollment_submitted'),
+                'submitted' => $ingediend,
+                ...($fouten === [] ? [] : ['errors' => $fouten]),
             ]);
         });
     }
@@ -105,7 +122,7 @@ class PublicEnrollmentController extends Controller
     /** Het overzicht: wat betaal je en waarvoor, nog vóór je bevestigt. */
     public function preview(Request $request, School $school): JsonResponse
     {
-        abort_unless($school->is_active, 404);
+        $this->openVoorInschrijving($school);
 
         $ouder = $this->ouder($request, $school);
 
@@ -119,13 +136,42 @@ class PublicEnrollmentController extends Controller
         });
     }
 
-    public function store(Request $request, School $school): RedirectResponse
+    public function store(Request $request, School $school): RedirectResponse|Response
     {
-        abort_unless($school->is_active, 404);
+        $this->openVoorInschrijving($school);
 
+        // Ingesloten op de site van de school (een iframe) is er geen sessie:
+        // de browser bewaart de cookie daar niet. Een redirect met een
+        // melding in de sessie komt dan leeg aan. Dus het antwoord direct.
+        if (ValidateCsrfTokens::anoniemFormulier($request) && $request->header('X-Inertia')) {
+            try {
+                $this->indienen($request, $school);
+            } catch (ValidationException $e) {
+                return $this->pagina($request, $school, null, array_map(fn (array $m) => $m[0], $e->errors()));
+            }
+
+            return $this->pagina($request, $school, $this->laatsteInzending);
+        }
+
+        $this->indienen($request, $school);
+
+        return redirect()
+            ->route('enroll.show', $school)
+            ->with('enrollment_submitted', $this->laatsteInzending);
+    }
+
+    /**
+     * Wat de bevestiging over de laatste inzending laat zien.
+     *
+     * @var array<string, mixed>|null
+     */
+    protected ?array $laatsteInzending = null;
+
+    protected function indienen(Request $request, School $school): void
+    {
         $ouder = $this->ouder($request, $school);
 
-        return $this->tenancy->forSchool($school, function () use ($request, $school, $ouder) {
+        $this->tenancy->forSchool($school, function () use ($request, $school, $ouder) {
             $instellingen = EnrollmentSettings::for($school);
             $verplicht = collect(ConsentDocument::allForSchool())->where('required', true)->pluck('key')->all();
             $methoden = array_column($this->form->betaalmethoden($school), 'value');
@@ -195,15 +241,13 @@ class PublicEnrollmentController extends Controller
 
             $eerste = $uitkomst['enrollments'][0];
 
-            return redirect()
-                ->route('enroll.show', $school)
-                ->with('enrollment_submitted', [
-                    'status' => $eerste->status->value,
-                    'names' => collect($uitkomst['enrollments'])->pluck('first_name')->join(', ', ' en '),
-                    'new_account' => $uitkomst['new_account'],
-                    'total' => $uitkomst['order']?->total_cents ? Money::format($uitkomst['order']->total_cents) : null,
-                    'offline' => ($validated['payment_method'] ?? null) === 'cash',
-                ]);
+            $this->laatsteInzending = [
+                'status' => $eerste->status->value,
+                'names' => collect($uitkomst['enrollments'])->pluck('first_name')->join(', ', ' en '),
+                'new_account' => $uitkomst['new_account'],
+                'total' => $uitkomst['order']?->total_cents ? Money::format($uitkomst['order']->total_cents) : null,
+                'offline' => ($validated['payment_method'] ?? null) === 'cash',
+            ];
         });
     }
 
@@ -226,7 +270,7 @@ class PublicEnrollmentController extends Controller
             'children' => ['required', 'array', 'min:1', 'max:6'],
             'children.*.player_id' => ['nullable', 'integer'],
             'children.*.product_id' => ['required', 'integer', Rule::exists('products', 'id')->where('school_id', $school->id)->where('is_active', true)],
-            'children.*.payment_option_id' => ['required', 'integer', Rule::exists('payment_options', 'id')->where('school_id', $school->id)],
+            'children.*.payment_option_id' => ['required', 'integer', Rule::exists('payment_options', 'id')->where('school_id', $school->id)->whereNull('archived_at')],
         ];
 
         if ($alleenKeuze) {
@@ -380,5 +424,16 @@ class PublicEnrollmentController extends Controller
         $user = $request->user();
 
         return $user !== null && $user->school_id === $school->id && $user->isOuder() ? $user : null;
+    }
+
+    /**
+     * Een school die uit staat, of die inschrijven niet aan heeft: dan bestaat
+     * dit formulier niet. Zonder deze controle schreven gezinnen zich toch in
+     * (met account, speler, order en rekening) bij een school die de functie
+     * niet heeft, en kreeg de eigenaar een mail met een link naar een 404.
+     */
+    protected function openVoorInschrijving(School $school): void
+    {
+        abort_unless($school->is_active && Features::enabledFor($school, Feature::Inschrijvingen), 404);
     }
 }

@@ -26,5 +26,8 @@ final readonly class RemotePayment
         // Wat de provider over de betaler teruggeeft: nooit een IBAN, alleen kenmerken.
         public ?string $customerReference = null,
         public ?string $mandateReference = null,
+        /** Onze eigen betaling, zoals we die bij het starten meegaven. */
+        public ?int $localId = null,
+        public ?int $schoolId = null,
     ) {}
 }

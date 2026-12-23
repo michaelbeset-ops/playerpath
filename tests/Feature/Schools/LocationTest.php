@@ -164,7 +164,12 @@ class LocationTest extends TestCase
         // Kiezen doet hij in het inplanformulier; het beheerscherm hoort bij
         // Mijn bedrijf en dat is van de eigenaar.
         $this->actingAs($trainer)->get('/locaties')->assertForbidden();
-        $this->actingAs($trainer)->get('/trainings/create')->assertOk();
+        // En het formulier stuurt hem er ook niet heen: die link gaf een 403.
+        $this->actingAs($trainer)->get('/trainings/create')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('canManageLocations', false)->where('canCreateGroups', false));
+        $this->actingAs($this->eigenaar)->get('/trainings/create')
+            ->assertInertia(fn ($page) => $page->where('canManageLocations', true)->where('canCreateGroups', true));
 
         $this->actingAs($trainer)
             ->post('/locaties', ['name' => 'Eigen veldje', 'is_active' => true])

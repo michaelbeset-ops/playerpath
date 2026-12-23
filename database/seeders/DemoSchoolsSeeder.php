@@ -3,9 +3,11 @@
 namespace Database\Seeders;
 
 use App\Enums\BillingInterval;
+use App\Enums\BillingType;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PlayerPosition;
+use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Enums\SubscriptionStatus;
 use App\Models\Group;
@@ -71,6 +73,8 @@ class DemoSchoolsSeeder extends Seeder
         $product = Product::create([
             'name' => 'Keeperstraining',
             'description' => 'Wekelijkse training, inclusief materiaal',
+            'type' => ProductType::Doorlopend,
+            'billing_type' => BillingType::Maandelijks,
             'amount_cents' => 2750,
             'interval' => BillingInterval::Monthly,
         ]);

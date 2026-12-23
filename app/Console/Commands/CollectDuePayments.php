@@ -48,69 +48,84 @@ class CollectDuePayments extends Command
         $droog = (bool) $this->option('dry-run');
         $totaal = 0;
 
+        $mislukt = false;
+
         foreach (School::where('is_active', true)->cursor() as $school) {
-            // Staat de functie uit voor deze school, dan gebeurt er ook in de
-            // achtergrond niets. Alleen het scherm verbergen zou betekenen dat
-            // de incassoronde gewoon doorloopt bij een school die er niet voor betaalt.
-            if (! Features::enabledFor($school, Feature::Betalingen)) {
-                continue;
-            }
-
-            $tenancy->forSchool($school, function () use ($gateway, $sync, $mandates, $droog, &$totaal) {
-                $betalingen = Payment::query()
-                    ->outstanding()
-                    ->whereDate('due_on', '<=', now())
-                    // Nog geen poging gedaan: anders zou een lopende incasso
-                    // een tweede keer de deur uitgaan.
-                    ->whereNull('external_reference')
-                    // Nooit zonder vooraankondiging, en minstens veertien dagen erna.
-                    ->where('prenotified_at', '<=', now()->subDays(PrenotifyDirectDebits::DAGEN_VOORAF))
-                    // Bij een abonnement beslist het abonnement; bij een orderbetaling
-                    // de betaling zelf.
-                    ->where(fn ($q) => $q
-                        ->where(fn ($o) => $o->whereNull('subscription_id')->where('method', PaymentMethod::DirectDebit->value))
-                        ->orWhereHas('subscription', fn ($s) => $s->where('payment_method', PaymentMethod::DirectDebit->value)))
-                    ->with(['player', 'order.user'])
-                    ->get();
-
-                foreach ($betalingen as $betaling) {
-                    $speler = $betaling->player;
-
-                    // Het mandaat van de ouder die betaalt gaat voor; het oude
-                    // klantkenmerk op de speler blijft werken voor wat er al liep.
-                    $klant = $betaling->order?->user !== null
-                        ? $mandates->validFor($betaling->order->user)?->customer_reference
-                        : $speler?->payment_customer_reference;
-
-                    if ($klant === null) {
-                        continue;
-                    }
-
-                    try {
-                        if (! $gateway->hasValidMandate($klant)) {
-                            $this->line("  overgeslagen (geen mandaat): {$speler->full_name}");
-
-                            continue;
-                        }
-
-                        $this->line("  {$betaling->description} - {$speler->full_name} - ".Money::format($betaling->amount_cents));
-
-                        if ($droog) {
-                            continue;
-                        }
-
-                        $sync->handle($betaling, $gateway->charge($betaling, $klant, route('webhooks.mollie')));
-                        $totaal++;
-                    } catch (Throwable $e) {
-                        Log::error('Incasso mislukt', ['payment' => $betaling->id, 'exception' => $e]);
-                        $this->error("  mislukt voor {$speler->full_name}: {$e->getMessage()}");
-                    }
+            // Eén school die misgaat (een fout in haar gegevens, een
+            // provider die niet antwoordt) mag de rest niet tegenhouden.
+            try {
+                // Staat de functie uit voor deze school, dan gebeurt er ook in de
+                // achtergrond niets. Alleen het scherm verbergen zou betekenen dat
+                // de incassoronde gewoon doorloopt bij een school die er niet voor betaalt.
+                if (! Features::enabledFor($school, Feature::Betalingen)) {
+                    continue;
                 }
-            });
+
+                $tenancy->forSchool($school, function () use ($gateway, $sync, $mandates, $droog, &$totaal) {
+                    $betalingen = Payment::query()
+                        ->outstanding()
+                        ->whereDate('due_on', '<=', now())
+                        // Nog geen poging gedaan: anders zou een lopende incasso
+                        // een tweede keer de deur uitgaan.
+                        ->whereNull('external_reference')
+                        // Nooit zonder vooraankondiging, en minstens veertien dagen erna.
+                        ->where('prenotified_at', '<=', now()->subDays(PrenotifyDirectDebits::DAGEN_VOORAF))
+                        // Bij een abonnement beslist het abonnement; bij een orderbetaling
+                        // de betaling zelf.
+                        ->where(fn ($q) => $q
+                            ->where(fn ($o) => $o->whereNull('subscription_id')->where('method', PaymentMethod::DirectDebit->value))
+                            ->orWhereHas('subscription', fn ($s) => $s->where('payment_method', PaymentMethod::DirectDebit->value)))
+                        ->with(['player', 'order.user'])
+                        ->get();
+
+                    foreach ($betalingen as $betaling) {
+                        $speler = $betaling->player;
+
+                        // Het mandaat van de ouder die betaalt gaat voor; het oude
+                        // klantkenmerk op de speler blijft werken voor wat er al liep.
+                        $klant = $betaling->order?->user !== null
+                            ? $mandates->validFor($betaling->order->user)?->customer_reference
+                            : $speler?->payment_customer_reference;
+
+                        if ($klant === null) {
+                            continue;
+                        }
+
+                        try {
+                            if (! $gateway->hasValidMandate($klant)) {
+                                $this->line("  overgeslagen (geen mandaat): {$speler->full_name}");
+
+                                continue;
+                            }
+
+                            $this->line("  {$betaling->description} - {$speler->full_name} - ".Money::format($betaling->amount_cents));
+
+                            if ($droog) {
+                                continue;
+                            }
+
+                            $remote = $gateway->charge($betaling, $klant, route('webhooks.mollie'));
+                            // Eerst het kenmerk vastleggen. Loopt het verwerken
+                            // hierna mis, dan ziet de ronde van morgen dat er al
+                            // een incasso loopt, en schrijft hij niet nog eens af.
+                            $betaling->forceFill(['external_reference' => $remote->reference])->save();
+                            $sync->handle($betaling, $remote);
+                            $totaal++;
+                        } catch (Throwable $e) {
+                            Log::error('Incasso mislukt', ['payment' => $betaling->id, 'exception' => $e]);
+                            $this->error("  mislukt voor {$speler->full_name}: {$e->getMessage()}");
+                        }
+                    }
+                });
+            } catch (Throwable $e) {
+                report($e);
+                $this->error("  {$school->name}: mislukt, zie het foutenlog.");
+                $mislukt = true;
+            }
         }
 
         $this->info($droog ? 'Proefdraai: er is niets geïncasseerd.' : "Klaar. {$totaal} incasso('s) aangeboden.");
 
-        return self::SUCCESS;
+        return $mislukt ? self::FAILURE : self::SUCCESS;
     }
 }

@@ -38,9 +38,11 @@ class WebhookController extends Controller
 
     public function __invoke(Request $request): Response
     {
-        $reference = (string) $request->input('id');
+        $reference = $request->input('id');
 
-        if ($reference === '') {
+        // Alleen een kenmerk zoals de provider ze maakt (tr_...). Een lijst of iets
+        // anders gaf een 500.
+        if (! is_string($reference) || preg_match('/^[A-Za-z0-9_-]{1,64}$/', $reference) !== 1) {
             return response('', 200);
         }
 
@@ -49,12 +51,27 @@ class WebhookController extends Controller
                 ->where('external_reference', $reference)
                 ->first();
 
+            $remote = null;
+
+            // Niet gevonden: misschien een eerdere poging voor dezelfde rekening
+            // (een tweede betaallink overschrijft het kenmerk). Dan zegt Mollie
+            // zelf welke rekening het is. Wordt die alsnog betaald, dan moet
+            // dat geld niet stil verdwijnen.
+            if ($payment === null) {
+                $remote = $this->gateway->fetch($reference);
+
+                $payment = $remote->localId === null ? null : Payment::withoutSchoolScope()
+                    ->whereKey($remote->localId)
+                    ->where('school_id', $remote->schoolId)
+                    ->first();
+            }
+
             if ($payment === null) {
                 return response('', 200);
             }
 
-            $this->tenancy->forSchool($payment->school, function () use ($payment, $reference) {
-                $this->sync->handle($payment, $this->gateway->fetch($reference));
+            $this->tenancy->forSchool($payment->school, function () use ($payment, $reference, $remote) {
+                $this->sync->handle($payment, $remote ?? $this->gateway->fetch($reference));
             });
         } catch (Throwable $e) {
             // Niet doorgooien: dat zou Mollie laten herhalen op iets wat bij ons

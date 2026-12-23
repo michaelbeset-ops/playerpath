@@ -111,6 +111,18 @@ class MonthlyDigestTest extends TestCase
         Notification::assertNotSentTo($stilleOuder, MaandelijkseUpdate::class);
     }
 
+    public function test_twee_keer_draaien_stuurt_de_maandmail_niet_twee_keer(): void
+    {
+        Notification::fake();
+        $this->rapporteer(6);
+        $this->rapporteer(7);
+
+        $this->artisan('players:digest')->assertSuccessful();
+        $this->artisan('players:digest')->assertSuccessful();
+
+        Notification::assertSentToTimes($this->ouder, MaandelijkseUpdate::class, 1);
+    }
+
     public function test_een_proefdraai_verstuurt_niets(): void
     {
         Notification::fake();

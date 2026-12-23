@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Trainings;
 use App\Actions\Payments\StartCheckout;
 use App\Actions\Trainings\CancelTrainingEnrollment;
 use App\Actions\Trainings\EnrollInTraining;
+use App\Enums\Feature;
 use App\Enums\TrainingEnrollmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
 use App\Models\Training;
+use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
 use Illuminate\Http\RedirectResponse;
@@ -95,7 +97,7 @@ class TrainingEnrollmentController extends Controller
         // Een betaalde training zonder bruikbare betaalwijze (alleen online,
         // en geen provider): dan valt er niets af te rekenen, en een
         // inschrijving zonder rekening is gratis meedoen.
-        if ($training->price_cents > 0 && $toegestaan === []) {
+        if ($training->price_cents > 0 && $toegestaan === [] && self::betalingenAan($training)) {
             return back()->withErrors([
                 'payment_method' => 'Voor deze training kun je je nu niet inschrijven: er is geen manier om te betalen. Neem contact op met de school.',
             ]);
@@ -183,7 +185,9 @@ class TrainingEnrollmentController extends Controller
      */
     protected function betaalwijzen(Training $training): array
     {
-        if ($training->price_cents <= 0) {
+        // Zonder betalingen in het pakket regelt de school het geld zelf:
+        // dan kies je geen betaalwijze en komt er geen rekening.
+        if ($training->price_cents <= 0 || ! self::betalingenAan($training)) {
             return [];
         }
 
@@ -198,5 +202,10 @@ class TrainingEnrollmentController extends Controller
         }
 
         return $uit;
+    }
+
+    protected static function betalingenAan(Training $training): bool
+    {
+        return Features::enabledFor($training->school, Feature::Betalingen);
     }
 }

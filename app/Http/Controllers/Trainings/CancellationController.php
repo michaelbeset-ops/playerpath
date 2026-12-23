@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Trainings;
 use App\Actions\Communication\SendAnnouncement;
 use App\Http\Controllers\Controller;
 use App\Models\Training;
+use App\Support\Communication\AnnouncementAudience;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -47,6 +48,11 @@ class CancellationController extends Controller
             "De training van {$training->starts_at->translatedFormat('l j F')} om {$training->starts_at->format('H:i')} gaat niet door.\n\n{$validated['reason']}",
             $training->group,
             $training,
+            // Wie er bij die training verwacht wordt: de groep, de losse
+            // aanmeldingen en bij een privétraining dat ene kind. Een
+            // privétraining heeft geen groep, en "geen groep" betekende hier
+            // de hele school.
+            app(AnnouncementAudience::class)->forPlayers($training->expectedPlayers()),
         );
 
         return back()->with('status', "De training is afgezegd en {$bericht->recipients_count} ontvanger(s) zijn op de hoogte.");

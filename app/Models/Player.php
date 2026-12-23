@@ -19,6 +19,14 @@ class Player extends Model
     /** @use HasFactory<PlayerFactory> */
     use BelongsToSchool, HasFactory;
 
+    /**
+     * De twee sleutels die zonder wachtwoord toegang geven: nooit vanzelf mee in
+     * een array of JSON. Wie ze mag zien bouwt de link zelf.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['share_token', 'child_token'];
+
     protected $fillable = [
         'user_id',
         'first_name',
@@ -61,6 +69,14 @@ class Player extends Model
      */
     protected static function booted(): void
     {
+        // De foto gaat mee. Anders bleef de foto van een kind op de schijf
+        // (en via zijn adres op te vragen) nadat de rest al weg was.
+        static::deleted(function (Player $model) {
+            if ($model->photo_path !== null) {
+                Storage::disk('public')->delete($model->photo_path);
+            }
+        });
+
         static::saving(function (Player $player) {
             if ($player->isDirty('is_active')) {
                 $player->deactivated_at = $player->is_active ? null : now();
@@ -252,6 +268,13 @@ class Player extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
+        // Eigenaar en trainer: de school, of de eigen groepen. Ieder ander
+        // (ouder, speler) alleen de eigen kinderen of zichzelf. Zonder die
+        // grens gaf elke lijst die hierop leunt een ouder de hele school.
+        if (! $user->isEigenaar() && ! $user->isTrainer() && ! $user->isPlatformbeheerder()) {
+            return $query->whereKey($user->visiblePlayerIds());
+        }
+
         return app(TrainerScope::class)->players($query, $user);
     }
 }

@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Models\Impersonation;
 use App\Models\Invitation;
 use App\Models\Payment;
+use App\Models\PlatformLog;
 use App\Models\Player;
 use App\Models\School;
 use App\Models\Subscription;
@@ -32,6 +33,9 @@ class PlatformControlTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // De beheerder heeft zijn wachtwoord net bevestigd (zie ConfirmsPassword).
+        $this->withSession(['auth.password_confirmed_at' => time()]);
 
         $this->seed(RoleSeeder::class);
 
@@ -252,7 +256,8 @@ class PlatformControlTest extends TestCase
             ->assertRedirect();
 
         $this->assertNotNull($this->eigenaar->refresh()->deactivated_at);
-        $this->actingAs($this->eigenaar)->get('/dashboard')->assertForbidden();
+        $this->actingAs($this->eigenaar)->get('/dashboard')->assertRedirect('/login')->assertSessionHas('status');
+        $this->assertGuest();
 
         // En weer terug.
         $this->actingAs($this->beheerder)->patch("/beheer/scholen/{$this->school->id}/gebruikers/{$this->eigenaar->id}/status");
@@ -282,6 +287,43 @@ class PlatformControlTest extends TestCase
     // ---------------------------------------------------------------
     // 6. Bekijken als
     // ---------------------------------------------------------------
+
+    public function test_bekijken_vraagt_eerst_het_wachtwoord_opnieuw(): void
+    {
+        $this->withSession(['auth.password_confirmed_at' => time() - 4 * 3600]);
+
+        $this->actingAs($this->beheerder)
+            ->from("/beheer/scholen/{$this->school->id}")
+            ->post("/beheer/gebruikers/{$this->eigenaar->id}/bekijken")
+            ->assertRedirect(route('password.confirm'));
+
+        $this->assertAuthenticatedAs($this->beheerder);
+        $this->assertSame(0, Impersonation::count());
+    }
+
+    public function test_wat_je_tijdens_het_meekijken_verandert_staat_op_jouw_naam(): void
+    {
+        $this->actingAs($this->beheerder)->post("/beheer/gebruikers/{$this->eigenaar->id}/bekijken");
+
+        $this->post('/players', ['first_name' => 'Nieuw', 'last_name' => 'Speler']);
+
+        $regel = PlatformLog::where('action', 'impersonation.action')->firstOrFail();
+        $this->assertSame($this->beheerder->id, $regel->admin_id);
+        $this->assertSame($this->eigenaar->email, $regel->details['namens']);
+        $this->assertStringContainsString('players.store', $regel->summary);
+    }
+
+    public function test_bekijken_stopt_vanzelf_na_een_uur(): void
+    {
+        $this->actingAs($this->beheerder)->post("/beheer/gebruikers/{$this->eigenaar->id}/bekijken");
+        $this->assertAuthenticatedAs($this->eigenaar);
+
+        $this->travel(61)->minutes();
+
+        $this->get('/dashboard')->assertRedirect('/beheer');
+        $this->assertAuthenticatedAs($this->beheerder);
+        $this->assertNotNull(Impersonation::sole()->ended_at);
+    }
 
     public function test_bekijken_als_een_schooleigenaar_en_weer_terug(): void
     {

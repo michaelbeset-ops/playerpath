@@ -18,6 +18,7 @@ use App\Support\Features\Features;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Throwable;
 
 /**
  * De levensloop van inschrijvingen en abonnementen, één keer per dag.
@@ -51,105 +52,122 @@ class RunEnrollmentLifecycle extends Command
         $droog = (bool) $this->option('dry-run');
         $vandaag = CarbonImmutable::today();
 
+        $mislukt = false;
+
         foreach (School::where('is_active', true)->cursor() as $school) {
-            if (! Features::enabledFor($school, Feature::Inschrijvingen)) {
-                continue;
-            }
+            // Eén school die misgaat (een fout in haar gegevens, een
+            // provider die niet antwoordt) mag de rest niet tegenhouden.
+            try {
+                // Zonder inschrijvingen in het pakket slaan we alleen het
+                // inschrijfwerk over. Het rooster van doorlopende trainingen en het
+                // aflopen van opgezegde abonnementen horen daar niet bij; die
+                // stopten anders ook (rooster na twaalf weken leeg, abonnement
+                // eeuwig op "opzegging gepland").
+                $inschrijvingen = Features::enabledFor($school, Feature::Inschrijvingen);
 
-            $tenancy->forSchool($school, function () use ($school, $droog, $vandaag, $wachtlijst) {
-                $instellingen = EnrollmentSettings::for($school);
+                $tenancy->forSchool($school, function () use ($school, $droog, $vandaag, $wachtlijst, $inschrijvingen) {
+                    $instellingen = EnrollmentSettings::for($school);
 
-                // 0. Verlopen uitnodigingen vanaf de wachtlijst: de plek vervalt en
-                //    de volgende in de rij krijgt hem.
-                if (! $droog) {
-                    $verlopen = $wachtlijst->expire();
+                    // 0b. Doorlopende training: het rooster een stuk verder leggen,
+                    //     zodat abonnementhouders de nieuwe trainingen vanzelf zien.
+                    if (! $droog) {
+                        foreach (Product::query()->active()->where('type', ProductType::Doorlopend->value)->whereNotNull('schedule')->get() as $aanbod) {
+                            $nieuw = app(ScheduleOffering::class)->refresh($aanbod);
 
-                    if ($verlopen > 0) {
-                        $this->line("  {$verlopen} verlopen uitnodiging(en) afgehandeld");
-                    }
-                }
-
-                // 0b. Doorlopende training: het rooster een stuk verder leggen,
-                //     zodat abonnementhouders de nieuwe trainingen vanzelf zien.
-                if (! $droog) {
-                    foreach (Product::query()->active()->where('type', ProductType::Doorlopend->value)->whereNotNull('schedule')->get() as $aanbod) {
-                        $nieuw = app(ScheduleOffering::class)->refresh($aanbod);
-
-                        if ($nieuw > 0) {
-                            $this->line("  {$aanbod->name}: {$nieuw} training(en) bijgelegd");
+                            if ($nieuw > 0) {
+                                $this->line("  {$aanbod->name}: {$nieuw} training(en) bijgelegd");
+                            }
                         }
                     }
-                }
 
-                // 1. Bevestigd → actief
-                foreach (Enrollment::where('status', EnrollmentStatus::Confirmed->value)->with('product')->get() as $e) {
-                    $start = $e->product?->starts_on;
+                    // 4. Opzegtermijn om
+                    foreach (Subscription::where('status', SubscriptionStatus::CancellationPlanned->value)->with('enrollment')->get() as $s) {
+                        if ($s->ends_on === null || $s->ends_on->gte($vandaag)) {
+                            continue;
+                        }
 
-                    if ($start === null || $start->gt($vandaag)) {
-                        continue;
-                    }
+                        $this->doe($droog, "abonnement beëindigd: {$s->player?->full_name}", function () use ($s) {
+                            $s->transitionTo(SubscriptionStatus::Ended);
 
-                    $this->doe($droog, "actief: {$e->child_name}", fn () => $e->transitionTo(EnrollmentStatus::Active));
-                }
-
-                // 2. Verleng-uitnodiging
-                if (! $instellingen->get('auto_renew_block')) {
-                    $grens = $vandaag->addDays(self::VERLENGEN_DAGEN_VOORAF);
-
-                    $kandidaten = Enrollment::whereIn('status', [EnrollmentStatus::Confirmed->value, EnrollmentStatus::Active->value])
-                        ->whereNull('renewal_invited_at')
-                        ->with(['product', 'guardian'])
-                        ->get()
-                        ->filter(fn (Enrollment $e) => $e->product?->type->hasPeriod()
-                            && $e->product->ends_on !== null
-                            && $e->product->ends_on->between($vandaag, $grens)
-                            && $e->guardian !== null);
-
-                    foreach ($kandidaten as $e) {
-                        $this->doe($droog, "verleng-uitnodiging: {$e->child_name}", function () use ($e) {
-                            $e->forceFill(['renewal_invited_at' => now()])->save();
-                            $e->guardian->notify(new VerlengUitnodiging($e));
+                            if ($s->enrollment?->status->canTransitionTo(EnrollmentStatus::Ended)) {
+                                $s->enrollment->transitionTo(EnrollmentStatus::Ended);
+                            }
                         });
                     }
-                }
 
-                // 3. Voorbij → beëindigd
-                foreach (Enrollment::whereIn('status', [EnrollmentStatus::Confirmed->value, EnrollmentStatus::Active->value])->with('product')->get() as $e) {
-                    $einde = $e->product?->ends_on;
-
-                    if ($einde === null || $einde->gte($vandaag)) {
-                        continue;
+                    if (! $inschrijvingen) {
+                        return;
                     }
 
-                    // Een doorlopend abonnement zonder einddatum loopt door;
-                    // een blok dat per maand betaald wordt en doorloopt ook.
-                    if ($e->paymentOption?->type->isRecurring() && ! ($e->product->stops_at_end ?? true)) {
-                        continue;
-                    }
+                    // 0. Verlopen uitnodigingen vanaf de wachtlijst: de plek vervalt en
+                    //    de volgende in de rij krijgt hem.
+                    if (! $droog) {
+                        $verlopen = $wachtlijst->expire();
 
-                    $this->doe($droog, "beëindigd: {$e->child_name}", fn () => $e->transitionTo(EnrollmentStatus::Ended));
-                }
-
-                // 4. Opzegtermijn om
-                foreach (Subscription::where('status', SubscriptionStatus::CancellationPlanned->value)->with('enrollment')->get() as $s) {
-                    if ($s->ends_on === null || $s->ends_on->gte($vandaag)) {
-                        continue;
-                    }
-
-                    $this->doe($droog, "abonnement beëindigd: {$s->player?->full_name}", function () use ($s) {
-                        $s->transitionTo(SubscriptionStatus::Ended);
-
-                        if ($s->enrollment?->status->canTransitionTo(EnrollmentStatus::Ended)) {
-                            $s->enrollment->transitionTo(EnrollmentStatus::Ended);
+                        if ($verlopen > 0) {
+                            $this->line("  {$verlopen} verlopen uitnodiging(en) afgehandeld");
                         }
-                    });
-                }
-            });
+                    }
+
+                    // 1. Bevestigd → actief
+                    foreach (Enrollment::where('status', EnrollmentStatus::Confirmed->value)->with('product')->get() as $e) {
+                        $start = $e->product?->starts_on;
+
+                        if ($start === null || $start->gt($vandaag)) {
+                            continue;
+                        }
+
+                        $this->doe($droog, "actief: {$e->child_name}", fn () => $e->transitionTo(EnrollmentStatus::Active));
+                    }
+
+                    // 2. Verleng-uitnodiging
+                    if (! $instellingen->get('auto_renew_block')) {
+                        $grens = $vandaag->addDays(self::VERLENGEN_DAGEN_VOORAF);
+
+                        $kandidaten = Enrollment::whereIn('status', [EnrollmentStatus::Confirmed->value, EnrollmentStatus::Active->value])
+                            ->whereNull('renewal_invited_at')
+                            ->with(['product', 'guardian'])
+                            ->get()
+                            ->filter(fn (Enrollment $e) => $e->product?->type->hasPeriod()
+                                && $e->product->ends_on !== null
+                                && $e->product->ends_on->between($vandaag, $grens)
+                                && $e->guardian !== null);
+
+                        foreach ($kandidaten as $e) {
+                            $this->doe($droog, "verleng-uitnodiging: {$e->child_name}", function () use ($e) {
+                                $e->forceFill(['renewal_invited_at' => now()])->save();
+                                $e->guardian->notify(new VerlengUitnodiging($e));
+                            });
+                        }
+                    }
+
+                    // 3. Voorbij → beëindigd
+                    foreach (Enrollment::whereIn('status', [EnrollmentStatus::Confirmed->value, EnrollmentStatus::Active->value])->with('product')->get() as $e) {
+                        $einde = $e->product?->ends_on;
+
+                        if ($einde === null || $einde->gte($vandaag)) {
+                            continue;
+                        }
+
+                        // Een doorlopend abonnement zonder einddatum loopt door;
+                        // een blok dat per maand betaald wordt en doorloopt ook.
+                        if ($e->paymentOption?->type->isRecurring() && ! ($e->product->stops_at_end ?? true)) {
+                            continue;
+                        }
+
+                        $this->doe($droog, "beëindigd: {$e->child_name}", fn () => $e->transitionTo(EnrollmentStatus::Ended));
+                    }
+                });
+            } catch (Throwable $e) {
+                report($e);
+                $this->error("  {$school->name}: mislukt, zie het foutenlog.");
+                $mislukt = true;
+            }
         }
 
         $this->info($droog ? 'Proefdraai: er is niets veranderd.' : 'Klaar.');
 
-        return self::SUCCESS;
+        return $mislukt ? self::FAILURE : self::SUCCESS;
     }
 
     protected function doe(bool $droog, string $wat, callable $actie): void

@@ -9,6 +9,7 @@ use App\Notifications\BetalingOntvangen;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Payments\Mandates;
 use App\Support\Payments\RemotePayment;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 /**
@@ -28,14 +29,45 @@ class SyncPayment
 
     public function handle(Payment $payment, RemotePayment $remote): Payment
     {
+        // Webhook en terugkeer uit de browser komen vaak tegelijk binnen. Zonder
+        // slot zagen ze allebei "nog niet betaald" en bevestigden ze allebei de
+        // inschrijving (twee mails, twee keer de plek). Met het slot wacht de
+        // tweede, en leest hij daarna de stand die de eerste achterliet.
+        return DB::transaction(function () use ($payment, $remote) {
+            $vers = Payment::withoutSchoolScope()->lockForUpdate()->whereKey($payment->getKey())->first();
+
+            if ($vers !== null) {
+                $payment->setRawAttributes($vers->getAttributes(), sync: true);
+            }
+
+            return $this->verwerk($payment, $remote);
+        });
+    }
+
+    private function verwerk(Payment $payment, RemotePayment $remote): Payment
+    {
         $wasBetaald = $payment->status === PaymentStatus::Paid;
+        $geldVerplaatst = in_array($remote->status, [PaymentStatus::Paid, PaymentStatus::ChargedBack, PaymentStatus::Refunded, PaymentStatus::PartiallyRefunded], true);
+
+        // Een oudere poging voor deze rekening (een eerdere betaallink): die
+        // telt alleen als er echt geld is betaald of teruggegaan. Dat hij
+        // verliep of werd afgebroken zegt niets over de betaling van nu.
+        if ($payment->external_reference !== null && $payment->external_reference !== $remote->reference && ! $geldVerplaatst) {
+            return $payment;
+        }
+
+        // Door de school geannuleerd: een oude checkout die verloopt of mislukt
+        // haalt hem daar niet weg. Werd er toch betaald, dan is dat wel zo.
+        if ($payment->status === PaymentStatus::Cancelled && ! $geldVerplaatst) {
+            return $payment;
+        }
 
         // Is de rekening al betaald (bijvoorbeeld contant, met de hand gezet),
         // dan mag een oude checkout die verloopt of wordt afgebroken dat niet
         // terugdraaien. Alleen een stornering of terugbetaling telt dan nog.
         $status = $remote->status;
 
-        if ($wasBetaald && ! in_array($status, [PaymentStatus::Paid, PaymentStatus::ChargedBack, PaymentStatus::Refunded, PaymentStatus::PartiallyRefunded], true)) {
+        if ($wasBetaald && ! $geldVerplaatst) {
             $status = PaymentStatus::Paid;
         }
 

@@ -4,6 +4,7 @@ namespace Tests\Feature\Enrollments;
 
 use App\Actions\Enrollments\SubmitEnrollment;
 use App\Enums\EnrollmentStatus;
+use App\Enums\Feature;
 use App\Enums\OfferingStatus;
 use App\Enums\ParticipationStatus;
 use App\Enums\ProductType;
@@ -16,6 +17,7 @@ use App\Models\PaymentOption;
 use App\Models\Player;
 use App\Models\Product;
 use App\Models\School;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\InschrijvingAfgewezen;
 use App\Notifications\InschrijvingGoedgekeurd;
@@ -26,6 +28,7 @@ use App\Support\Payments\PaymentGateway;
 use App\Support\Tenancy\Tenancy;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\FakeGateway;
@@ -142,6 +145,39 @@ class EnrollmentTest extends TestCase
     }
 
     // --- Indienen ---
+
+    /**
+     * Ingesloten op de site van de school (iframe) is er geen sessie. Dan komt
+     * het antwoord direct: een redirect met een melding in de sessie komt
+     * daar leeg aan, en de ouder zag nooit een bevestiging of een fout.
+     */
+    public function test_ingesloten_zonder_sessie_komt_de_bevestiging_direct(): void
+    {
+        Notification::fake();
+
+        $this->withHeaders(['X-Inertia' => 'true'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier())
+            ->assertOk()
+            ->assertJsonPath('component', 'enrollments/Public')
+            ->assertJsonPath('props.submitted.status', 'awaiting_approval')
+            ->assertJsonPath('props.submitted.new_account', true);
+
+        app(Tenancy::class)->set($this->school);
+        $this->assertTrue(User::where('email', 'marieke@voorbeeld.nl')->exists());
+    }
+
+    public function test_ingesloten_zonder_sessie_komen_de_fouten_direct(): void
+    {
+        $this->withHeaders(['X-Inertia' => 'true'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'geen-adres']))
+            ->assertOk()
+            ->assertJsonPath('component', 'enrollments/Public')
+            ->assertJsonPath('props.submitted', null)
+            ->assertJsonPath('props.errors.guardian_email', fn ($m) => is_string($m) && $m !== '');
+
+        app(Tenancy::class)->set($this->school);
+        $this->assertFalse(User::where('email', 'geen-adres')->exists());
+    }
 
     public function test_een_nieuwe_ouder_schrijft_zijn_kind_in_en_alles_ontstaat_in_een_keer(): void
     {
@@ -442,8 +478,17 @@ class EnrollmentTest extends TestCase
             'amount_cents' => 3000,
             'status' => 'active',
         ]);
-        // En het abonnement brengt zelf zijn eerste rekening voort.
-        $this->assertDatabaseHas('payments', ['amount_cents' => 3000, 'order_id' => null]);
+        // Het blok begint later: het abonnement ook, en de eerste rekening
+        // komt pas op de eerste dag. Niet drie maanden vooruit betalen.
+        $abonnement = Subscription::firstOrFail();
+        $this->assertSame($this->blok->starts_on->toDateString(), $abonnement->starts_on->toDateString());
+        $this->assertDatabaseMissing('payments', ['subscription_id' => $abonnement->id]);
+
+        $this->travelTo($this->blok->starts_on->setTime(8, 0));
+        $this->artisan('payments:generate');
+
+        // En dan brengt het abonnement zelf zijn eerste rekening voort.
+        $this->assertDatabaseHas('payments', ['amount_cents' => 3000, 'order_id' => null, 'subscription_id' => $abonnement->id]);
     }
 
     public function test_automatisch_goedkeuren_en_een_gratis_proefles_zijn_meteen_rond(): void
@@ -770,5 +815,110 @@ class EnrollmentTest extends TestCase
         // Verplicht is verplicht.
         $this->post('/inschrijven/keepersschool-rob', $this->formulier(['consents' => ['avg']]))
             ->assertSessionHasErrors('consents');
+    }
+
+    /**
+     * Het formulier is openbaar: iedereen kan er elk adres invullen. Zo'n
+     * account is dus niet bevestigd, en de school kan het niet aan een ander
+     * kind koppelen tot de eigenaar van het adres de knop in de mail gebruikt.
+     */
+    public function test_een_account_van_het_formulier_is_pas_bevestigd_na_de_knop_in_de_mail(): void
+    {
+        Notification::fake();
+
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier());
+
+        app(Tenancy::class)->set($this->school);
+        $ouder = User::where('email', 'marieke@voorbeeld.nl')->firstOrFail();
+        $this->assertNull($ouder->email_verified_at);
+
+        $ander = Player::factory()->for($this->school)->create();
+        $this->actingAs($this->eigenaar)
+            ->post("/players/{$ander->id}/guardians", ['user_id' => $ouder->id])
+            ->assertSessionHasErrors('user_id');
+        $this->assertFalse($ander->guardians()->whereKey($ouder->id)->exists());
+
+        $knop = null;
+        Notification::assertSentTo($ouder, InschrijvingOntvangen::class, function (InschrijvingOntvangen $m) use ($ouder, &$knop) {
+            $knop = $m->toMail($ouder)->actionUrl;
+
+            return true;
+        });
+
+        $this->actingAs($ouder)->get($knop)->assertRedirect();
+        $this->assertNotNull($ouder->refresh()->email_verified_at);
+
+        $this->actingAs($this->eigenaar)
+            ->post("/players/{$ander->id}/guardians", ['user_id' => $ouder->id])
+            ->assertSessionHasNoErrors();
+    }
+
+    /**
+     * Medische bijzonderheden zijn bijzondere persoonsgegevens: versleuteld
+     * in de database, en alleen de velden die het formulier kent.
+     */
+    public function test_de_aanvullende_gegevens_staan_versleuteld_en_zonder_vrije_velden(): void
+    {
+        Notification::fake();
+        $this->instellen(['fields' => ['medisch' => 'optional']]);
+
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier([], [
+            'details' => ['medisch' => 'Allergisch voor pinda', 'iets_anders' => str_repeat('x', 50)],
+        ]))->assertSessionHasNoErrors();
+
+        $rauw = DB::table('enrollments')->value('details');
+        $this->assertStringNotContainsString('pinda', (string) $rauw);
+
+        app(Tenancy::class)->set($this->school);
+        $this->assertSame(['medisch' => 'Allergisch voor pinda'], Enrollment::sole()->details);
+    }
+
+    public function test_zonder_inschrijvingen_in_het_pakket_bestaat_het_formulier_niet(): void
+    {
+        $this->school->update(['features' => [Feature::Inschrijvingen->value => false]]);
+
+        $this->get('/inschrijven/keepersschool-rob')->assertNotFound();
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier())->assertNotFound();
+        $this->assertDatabaseCount('enrollments', 0);
+    }
+
+    /**
+     * Zonder betalingen regelt de school het geld zelf. Een rekening maken
+     * liet de inschrijving wachten op een betaling die niemand kon afvinken.
+     */
+    public function test_zonder_betalingen_is_een_goedgekeurde_inschrijving_meteen_rond(): void
+    {
+        Notification::fake();
+        $this->school->update(['features' => [Feature::Betalingen->value => false]]);
+        $this->instellen(['approval' => 'automatic']);
+
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier(['payment_method' => null]))
+            ->assertSessionHasNoErrors();
+
+        app(Tenancy::class)->set($this->school);
+        $inschrijving = Enrollment::sole();
+        $this->assertNotSame(EnrollmentStatus::AwaitingPayment, $inschrijving->status);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    /** Het formulier mailt het adres dat iemand invult: niet eindeloos, ook niet vanaf wisselende adressen. */
+    public function test_hooguit_vijf_inzendingen_per_uur_per_e_mailadres(): void
+    {
+        Notification::fake();
+
+        foreach (range(1, 5) as $n) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$n}"])
+                ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'doelwit@voorbeeld.nl']))
+                ->assertRedirect();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'doelwit@voorbeeld.nl']))
+            ->assertTooManyRequests();
+
+        // Een ander adres heeft er geen last van.
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+            ->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_email' => 'iemand.anders@voorbeeld.nl']))
+            ->assertSessionHasNoErrors();
     }
 }

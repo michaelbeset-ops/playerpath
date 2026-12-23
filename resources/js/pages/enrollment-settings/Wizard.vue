@@ -1300,7 +1300,11 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
                         </p>
 
                         <div class="mt-4 space-y-2">
-                            <div v-for="(groep, i) in f.groups" :key="i" class="flex flex-col gap-2 sm:flex-row">
+                            <div
+                                v-for="(groep, i) in f.groups as Array<{ name: string; age_category: string }>"
+                                :key="i"
+                                class="flex flex-col gap-2 sm:flex-row"
+                            >
                                 <input
                                     v-model="groep.name"
                                     type="text"

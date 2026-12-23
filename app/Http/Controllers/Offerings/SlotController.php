@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Models\Slot;
 use App\Models\User;
+use App\Rules\TrainerOfSchool;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -84,7 +85,7 @@ class SlotController extends Controller
             'date' => ['required', 'date'],
             'starts_at' => ['required', 'date_format:H:i'],
             'ends_at' => ['required', 'date_format:H:i', 'after:starts_at'],
-            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('school_id', $schoolId)],
+            'user_id' => ['nullable', 'integer', new TrainerOfSchool],
             'location_id' => [
                 'nullable', 'integer',
                 Rule::exists('locations', 'id')->where('school_id', $schoolId),

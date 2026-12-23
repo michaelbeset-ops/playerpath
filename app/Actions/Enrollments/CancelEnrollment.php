@@ -4,9 +4,11 @@ namespace App\Actions\Enrollments;
 
 use App\Enums\EnrollmentStatus;
 use App\Enums\ParticipationStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\Role;
 use App\Enums\SubscriptionStatus;
 use App\Models\Enrollment;
+use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\InschrijvingGeannuleerd;
 use App\Support\Enrollment\EnrollmentSettings;
@@ -60,8 +62,20 @@ class CancelEnrollment
                     $enrollment->player->groups()->detach($enrollment->product->group->id);
                 }
 
-                // Een abonnement uit deze inschrijving stopt per direct.
-                $deelname->subscription?->transitionTo(SubscriptionStatus::Ended, ['ends_on' => now()->toDateString()]);
+                // Een abonnement uit deze inschrijving stopt per direct. Een
+                // rekening voor een periode die nog moet beginnen vervalt mee;
+                // die bleef open staan en leverde herinneringen op voor
+                // trainingen waar het kind niet meer bij is. Wat er al liep
+                // of achterstallig is blijft staan: dat is afgenomen.
+                if ($deelname->subscription !== null) {
+                    $deelname->subscription->transitionTo(SubscriptionStatus::Ended, ['ends_on' => now()->toDateString()]);
+
+                    $deelname->subscription->payments()
+                        ->whereDate('period_start', '>=', now()->toDateString())
+                        ->get()
+                        ->filter(fn (Payment $p) => $p->status->isPayable() && $p->canTransitionTo(PaymentStatus::Cancelled))
+                        ->each(fn (Payment $p) => $p->transitionTo(PaymentStatus::Cancelled));
+                }
             }
 
             $enrollment->transitionTo(EnrollmentStatus::Cancelled, [

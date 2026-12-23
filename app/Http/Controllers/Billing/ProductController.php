@@ -15,12 +15,14 @@ use App\Models\Location;
 use App\Models\PaymentOption;
 use App\Models\Product;
 use App\Models\User;
+use App\Rules\TrainerOfSchool;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -92,9 +94,14 @@ class ProductController extends Controller
 
         [$velden, $extra] = $this->valideer($request);
 
-        $product = Product::create($velden);
+        // In één keer, of niet: anders bleef bij een fout halverwege een
+        // aanbod achter zonder betaalvormen, groep of rooster.
+        $product = DB::transaction(function () use ($velden, $extra) {
+            $product = Product::create($velden);
+            $this->naOpslaan($product, $extra);
 
-        $this->naOpslaan($product, $extra);
+            return $product;
+        });
 
         return redirect()->route('products.index')->with('status', 'Het aanbod is aangemaakt.');
     }
@@ -112,9 +119,10 @@ class ProductController extends Controller
 
         [$velden, $extra] = $this->valideer($request, $product);
 
-        $product->update($velden);
-
-        $this->naOpslaan($product, $extra);
+        DB::transaction(function () use ($product, $velden, $extra) {
+            $product->update($velden);
+            $this->naOpslaan($product, $extra);
+        });
 
         return redirect()->route('products.index')->with(
             'status',
@@ -171,6 +179,8 @@ class ProductController extends Controller
             'dates' => array_values($extra['dates']),
             'starts_at' => $extra['starts_at'],
             'ends_at' => $extra['ends_at'],
+            // Weggehaalde dagen blijven weg, ook als je het aanbod opslaat.
+            'skip' => $product->schedule['skip'] ?? [],
         ]])->save();
 
         $product->refresh()->load('trainers');
@@ -314,7 +324,7 @@ class ProductController extends Controller
             // De trainers bij dit aanbod. Rule::exists gaat buiten de global
             // scope om, dus de school staat er expliciet bij. Zie CLAUDE.md.
             'trainers' => ['nullable', 'array'],
-            'trainers.*' => ['integer', Rule::exists('users', 'id')->where('school_id', $schoolId)],
+            'trainers.*' => ['integer', new TrainerOfSchool],
 
             // Het rooster: een wekelijkse reeks of losse dagen.
             'weekdays' => ['nullable', 'array'],

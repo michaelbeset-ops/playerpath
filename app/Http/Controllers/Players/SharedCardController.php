@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Players;
 
+use App\Enums\Feature;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
+use App\Support\Features\Features;
 use App\Support\PlayerCard\PlayerCardPresenter;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
@@ -44,10 +46,17 @@ class SharedCardController extends Controller
         // fail-closed; voor deze ene, bewust publieke route zetten we hem uit
         // en zoeken we op het token, dat zelf al de sleutel is.
         $player = $this->tenancy->withoutScope(
-            fn () => Player::where('share_token', $token)->first()
+            fn () => Player::where('share_token', $token)->with('school')->first()
         );
 
-        abort_if($player === null, HttpResponse::HTTP_NOT_FOUND);
+        // Een school die uit staat, of zonder de kaart in het pakket: dan is
+        // er ook geen gedeelde kaart. Net als de kind-link.
+        abort_if(
+            $player === null
+                || ! $player->school?->is_active
+                || ! Features::enabledFor($player->school, Feature::Ontwikkeling),
+            HttpResponse::HTTP_NOT_FOUND
+        );
 
         // Geen school-context laten staan op een pagina die buiten de app valt.
         $this->tenancy->forget();

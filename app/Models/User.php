@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Actions\Players\EnsurePlayerAccount;
 use App\Enums\Role as RoleEnum;
+use App\Notifications\Auth\QueuedResetPassword;
 use App\Support\Tenancy\Tenancy;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -71,6 +72,17 @@ class User extends Authenticatable
     public function getPhotoUrlAttribute(): ?string
     {
         return $this->photo_path === null ? null : Storage::url($this->photo_path);
+    }
+
+    protected static function booted(): void
+    {
+        // De foto gaat mee. Anders bleef iemands foto op de schijf
+        // (en via zijn adres op te vragen) nadat de rest al weg was.
+        static::deleted(function (User $model) {
+            if ($model->photo_path !== null) {
+                Storage::disk('public')->delete($model->photo_path);
+            }
+        });
     }
 
     protected function casts(): array
@@ -259,8 +271,20 @@ class User extends Authenticatable
      * Onbekend of leeg betekent ja: een bestaande gebruiker mag niet stilletjes
      * zijn meldingen kwijtraken doordat er een voorkeur bijkomt.
      */
+    /** Zie QueuedResetPassword: niet aan de responstijd laten zien of het adres bestaat. */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new QueuedResetPassword($token));
+    }
+
     public function wantsEmail(string $kind): bool
     {
+        // Gedeactiveerd: geen mail meer, ook geen maandoverzicht met het adres
+        // van de training erin.
+        if (! $this->isActief()) {
+            return false;
+        }
+
         // De hoofdschakelaar: een kind-account (zie EnsurePlayerAccount) heeft
         // geen mailbox, dus daar gaat nooit iets heen, wat de soort ook is.
         if (($this->notification_preferences['mail'] ?? true) === false) {

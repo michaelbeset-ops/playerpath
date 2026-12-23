@@ -9,10 +9,12 @@ use App\Http\Middleware\SetCurrentSchool;
 use App\Http\Middleware\ShareBranding;
 use App\Http\Middleware\ThrottlePasswordChecks;
 use App\Http\Middleware\ThrottlePerRoute;
+use App\Http\Middleware\ValidateCsrfTokens;
 use App\Support\Security\TrustedHosts;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Session\Middleware\AuthenticateSession;
 
@@ -53,6 +55,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // De webhook komt van Mollie, niet uit een browser met een sessie.
         $middleware->validateCsrfTokens(except: ['webhooks/mollie']);
+        // Het ingesloten inschrijfformulier heeft geen sessie; zie de klasse.
+        $middleware->web(replace: [
+            ValidateCsrfToken::class => ValidateCsrfTokens::class,
+        ]);
 
         // SetCurrentSchool staat bewust vóór Inertia: alles wat daarna draait
         // (inclusief gedeelde props) werkt al binnen de juiste school.

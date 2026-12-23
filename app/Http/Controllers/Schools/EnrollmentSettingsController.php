@@ -16,6 +16,7 @@ use App\Models\Invitation;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\School;
+use App\Rules\ReasonableImageSize;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Features\Features;
 use App\Support\Money\Money;
@@ -689,7 +690,7 @@ class EnrollmentSettingsController extends Controller
             'contact_email' => ['nullable', 'email', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:40'],
             'brand_color' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096', new ReasonableImageSize],
             'remove_logo' => ['boolean'],
             'location' => ['nullable', 'string', 'max:255'],
         ], [

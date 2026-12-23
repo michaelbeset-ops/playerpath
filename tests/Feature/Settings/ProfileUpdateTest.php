@@ -3,8 +3,11 @@
 namespace Tests\Feature\Settings;
 
 use App\Enums\Role;
+use App\Models\Payment;
+use App\Models\Player;
 use App\Models\School;
 use App\Models\User;
+use App\Support\Tenancy\Tenancy;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -104,6 +107,32 @@ class ProfileUpdateTest extends TestCase
 
         $this->assertNotNull($eigenaar->fresh());
         $this->assertAuthenticatedAs($eigenaar);
+    }
+
+    /**
+     * Met het account gingen de machtigingen mee, terwijl abonnement en
+     * rekeningen doorliepen zonder iemand die ze kon zien of betalen.
+     */
+    public function test_een_ouder_met_een_openstaande_rekening_kan_niet_zomaar_weg(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $school = School::factory()->create();
+        app(Tenancy::class)->set($school);
+        $ouder = User::factory()->for($school)->create();
+        $ouder->assignRole(Role::Ouder->value);
+        $kind = Player::factory()->for($school)->create();
+        $kind->guardians()->attach($ouder->id);
+        $rekening = Payment::factory()->for($school)->create(['player_id' => $kind->id, 'status' => 'open']);
+
+        $this->actingAs($ouder)->from('/settings/profile')
+            ->delete('/settings/profile', ['password' => 'password'])
+            ->assertSessionHasErrors(['password' => 'Je hebt nog een openstaande rekening bij de school. Zeg het eerst op of reken het af, of neem contact op met de school. Daarna kun je je account verwijderen.']);
+        $this->assertNotNull($ouder->fresh());
+
+        // Afgerekend: dan kan het wel.
+        $rekening->forceFill(['status' => 'paid', 'paid_at' => now()])->save();
+        $this->actingAs($ouder)->delete('/settings/profile', ['password' => 'password'])->assertRedirect('/');
+        $this->assertNull($ouder->fresh());
     }
 
     public function test_een_eigenaar_naast_een_andere_eigenaar_kan_wel_weg_en_zijn_meldingen_gaan_mee(): void

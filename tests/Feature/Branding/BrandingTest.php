@@ -146,8 +146,8 @@ class BrandingTest extends TestCase
         config(['app.domain' => 'playerpath.nl']);
 
         $andere = School::factory()->create(['slug' => 'voetbalschool-yoel']);
-        $vreemdeSpeler = Player::factory()->for($andere)->create();
-        $eigenSpeler = Player::factory()->for($this->school)->create();
+        $vreemdeSpeler = Player::factory()->for($andere)->create(['first_name' => 'Vreemdeling']);
+        $eigenSpeler = Player::factory()->for($this->school)->create(['first_name' => 'Eigenkind']);
 
         // Ingelogd als eigenaar van school A, maar binnengekomen op het adres
         // van school B.

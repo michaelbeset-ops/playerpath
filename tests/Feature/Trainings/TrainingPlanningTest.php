@@ -53,6 +53,23 @@ class TrainingPlanningTest extends TestCase
         ], $overschrijf);
     }
 
+    /** Een ouder als "trainer" zag daarna de presentielijst en de telefoonnummers van alle ouders. */
+    public function test_alleen_een_trainer_of_eigenaar_kan_bij_een_training_staan(): void
+    {
+        $eigenaar = User::factory()->for($this->school)->create();
+        $eigenaar->assignRole(Role::Eigenaar->value);
+        $ouder = User::factory()->for($this->school)->create();
+        $ouder->assignRole(Role::Ouder->value);
+
+        $this->actingAs($eigenaar)
+            ->post('/trainings', $this->gegevens(['trainers' => [$ouder->id]]))
+            ->assertSessionHasErrors('trainers.0');
+
+        $this->actingAs($eigenaar)
+            ->post('/trainings', $this->gegevens(['trainers' => [$this->trainer->id, $eigenaar->id]]))
+            ->assertSessionHasNoErrors();
+    }
+
     public function test_een_trainer_kan_een_training_inplannen(): void
     {
         $this->actingAs($this->trainer)

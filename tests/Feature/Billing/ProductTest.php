@@ -6,8 +6,10 @@ use App\Enums\AttendanceStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ProductType;
 use App\Enums\Role;
+use App\Models\Enrollment;
 use App\Models\Group;
 use App\Models\Payment;
+use App\Models\PaymentOption;
 use App\Models\Player;
 use App\Models\Product;
 use App\Models\Purchase;
@@ -368,5 +370,64 @@ class ProductTest extends TestCase
                 ->where('purchases.0.credits_left', 10)
                 ->where('purchases.0.name', '10-rittenkaart')
             );
+    }
+
+    /**
+     * Zonder type krijgt een aanbod een type dat de app kent. De oude
+     * standaardwaarde `abonnement` gaf een 500 op elk scherm dat het las.
+     */
+    public function test_een_aanbod_zonder_type_krijgt_een_geldig_type(): void
+    {
+        $product = Product::create(['name' => 'Zonder type', 'amount_cents' => 1000]);
+
+        $this->assertSame(ProductType::Doorlopend, $product->fresh()->type);
+    }
+
+    public function test_een_nieuw_aanbod_heeft_meteen_een_betaalvorm(): void
+    {
+        $product = Product::create(['name' => 'Kamp', 'amount_cents' => 9500, 'billing_type' => 'eenmalig']);
+
+        $optie = $product->paymentOptions()->sole();
+        $this->assertSame('eenmalig', $optie->type->value);
+        $this->assertSame(9500, $optie->amount_cents);
+        $this->assertTrue($optie->is_default);
+    }
+
+    /**
+     * Een inschrijving wijst naar een betaalvorm. Een aanbod opslaan (ook om
+     * een typfout) wiste alle betaalvormen en maakte ze opnieuw: elke lopende
+     * inschrijving verloor haar keuze.
+     */
+    public function test_opslaan_houdt_de_betaalvormen_en_archiveert_wat_gekozen_was(): void
+    {
+        $product = Product::create(['name' => 'Blok', 'amount_cents' => 12000, 'billing_type' => 'eenmalig']);
+        $product->syncPaymentOptions([
+            ['type' => 'eenmalig', 'amount_cents' => 12000],
+            ['type' => 'termijnen', 'amount_cents' => 4000, 'installments' => 3, 'interval' => 'month'],
+        ]);
+        [$ineens, $termijnen] = $product->paymentOptions()->get()->all();
+
+        $inschrijving = Enrollment::factory()->for($this->school)->create([
+            'product_id' => $product->id,
+            'payment_option_id' => $termijnen->id,
+        ]);
+
+        // Ander bedrag: dezelfde betaalvorm, zelfde id.
+        $product->syncPaymentOptions([
+            ['type' => 'eenmalig', 'amount_cents' => 11000],
+            ['type' => 'termijnen', 'amount_cents' => 3800, 'installments' => 3, 'interval' => 'month'],
+        ]);
+        $this->assertSame([$ineens->id, $termijnen->id], $product->paymentOptions()->pluck('id')->all());
+        $this->assertSame(3800, $termijnen->fresh()->amount_cents);
+
+        // Termijnen weg: niet meer te kiezen, wel nog van wie hem koos.
+        $product->syncPaymentOptions([['type' => 'eenmalig', 'amount_cents' => 11000]]);
+        $this->assertSame([$ineens->id], $product->paymentOptions()->pluck('id')->all());
+        $this->assertNotNull($termijnen->fresh()->archived_at);
+        $this->assertSame($termijnen->id, $inschrijving->fresh()->payment_option_id);
+
+        // Een betaalvorm waar niemand voor koos verdwijnt gewoon.
+        $product->syncPaymentOptions([['type' => 'abonnement', 'amount_cents' => 3000, 'interval' => 'monthly']]);
+        $this->assertNull(PaymentOption::find($ineens->id));
     }
 }

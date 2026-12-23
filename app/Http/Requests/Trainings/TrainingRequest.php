@@ -5,6 +5,7 @@ namespace App\Http\Requests\Trainings;
 use App\Enums\ProductAudience;
 use App\Models\Location;
 use App\Models\Training;
+use App\Rules\TrainerOfSchool;
 use App\Support\Money\Money;
 use App\Support\PlayerCard\BadgeSettings;
 use App\Support\Tenancy\Tenancy;
@@ -77,10 +78,7 @@ class TrainingRequest extends FormRequest
             // De trainers die erbij staan. Alleen gebruikers van deze school;
             // exists kent de global scope niet, dus expliciet begrenzen.
             'trainers' => ['array'],
-            'trainers.*' => [
-                'integer',
-                Rule::exists('users', 'id')->where('school_id', app(Tenancy::class)->id()),
-            ],
+            'trainers.*' => ['integer', new TrainerOfSchool],
 
             // Alleen bij aanmaken: een reeks wekelijkse trainingen in één keer.
             'repeat_until' => ['nullable', 'date', 'after:date', 'before:'.now()->addYear()->toDateString()],

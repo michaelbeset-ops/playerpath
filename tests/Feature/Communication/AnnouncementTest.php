@@ -3,11 +3,13 @@
 namespace Tests\Feature\Communication;
 
 use App\Enums\Role;
+use App\Enums\TrainingEnrollmentStatus;
 use App\Models\Announcement;
 use App\Models\Group;
 use App\Models\Player;
 use App\Models\School;
 use App\Models\Training;
+use App\Models\TrainingEnrollment;
 use App\Models\User;
 use App\Notifications\NieuweMededeling;
 use App\Support\Tenancy\Tenancy;
@@ -221,6 +223,40 @@ class AnnouncementTest extends TestCase
         $bericht = Announcement::firstOrFail();
         $this->assertStringContainsString('Het veld staat onder water.', $bericht->body);
         $this->assertSame($training->id, $bericht->training_id);
+    }
+
+    /**
+     * Een training zonder groep (een privétraining, of alleen losse
+     * aanmeldingen): "geen groep" betekende hier de hele school, en dan kreeg
+     * elk gezin "Training van … gaat niet door".
+     */
+    public function test_een_training_zonder_groep_afzeggen_bericht_alleen_wie_meedoet(): void
+    {
+        Notification::fake();
+
+        [$ouder, $speler] = $this->gezin(inGroep: false);
+        [$ander] = $this->gezin();
+
+        $training = Training::factory()->for($this->school)->create([
+            'group_id' => null,
+            'starts_at' => now()->addDays(2)->setTime(18, 0),
+            'ends_at' => now()->addDays(2)->setTime(19, 0),
+        ]);
+        $training->trainers()->sync([$this->trainer->id]);
+        TrainingEnrollment::create([
+            'training_id' => $training->id,
+            'player_id' => $speler->id,
+            'user_id' => $ouder->id,
+            'status' => TrainingEnrollmentStatus::Confirmed,
+        ]);
+
+        $this->actingAs($this->eigenaar)
+            ->post("/trainings/{$training->id}/afzeggen", ['reason' => 'Trainer ziek.'])
+            ->assertRedirect();
+
+        Notification::assertSentTo($ouder, NieuweMededeling::class);
+        Notification::assertNotSentTo($ander, NieuweMededeling::class);
+        $this->assertSame(1, Announcement::firstOrFail()->recipients_count);
     }
 
     public function test_een_reden_is_verplicht_bij_afzeggen(): void

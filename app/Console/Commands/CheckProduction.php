@@ -37,6 +37,10 @@ class CheckProduction extends Command
         $this->line('  Omgeving: <options=bold>'.app()->environment().'</>');
         $this->line('');
 
+        // Bijna elke controle hieronder geldt alleen op productie. Staat APP_ENV
+        // op een echt adres per ongeluk op local of staging, dan keurde deze
+        // controle alles goed - en mocht de demo-betaalprovider aan.
+        $this->eis($productie || ! $this->echtAdres(), 'APP_ENV staat op production', 'APP_URL is een echt adres, maar APP_ENV is '.app()->environment().'. Zet APP_ENV=production; anders slaat deze controle de helft over.');
         $this->eis(! (config('app.debug') && $productie), 'Debugmodus staat uit', 'APP_DEBUG=true op productie toont bezoekers je stacktraces en configuratie.');
         $this->eis(! empty(config('app.key')), 'De applicatiesleutel is gezet', 'Draai php artisan key:generate.');
         $this->eis(str_starts_with((string) config('app.url'), 'https://') || ! $productie, 'APP_URL gebruikt https', 'Zonder https-URL genereert de app links die de browser blokkeert.');
@@ -48,6 +52,7 @@ class CheckProduction extends Command
         $this->waarschuwing(config('session.encrypt') || ! $productie, 'Sessies worden versleuteld opgeslagen', 'Zet SESSION_ENCRYPT=true.');
         $this->waarschuwing($this->beheerdersMetTweestaps(), 'Elke platformbeheerder gebruikt tweestapsverificatie', 'Een beheerder kan bij alle scholen. Zet het aan bij Instellingen → Beveiliging.');
 
+        $this->eis(extension_loaded('gd'), 'PHP heeft GD voor foto\'s', 'Zonder GD kan niemand een foto of logo uploaden. Installeer php-gd.');
         $this->eis($this->databaseBereikbaar(), 'De database is bereikbaar', 'Controleer de DB_-instellingen.');
         // file_exists en niet is_dir/is_link: op Windows maakt storage:link een
         // junction, en daar geeft PHP op beide false op terwijl de map er wel is.
@@ -56,6 +61,8 @@ class CheckProduction extends Command
         $this->waarschuwing(config('queue.default') !== 'sync', 'De queue draait apart van het verzoek', 'Met QUEUE_CONNECTION=sync wacht het opslaan van een rapport op de mailserver. Zet hem op redis of database en draai een worker.');
         $this->waarschuwing(config('mail.default') !== 'log', 'Er is een echte mailer ingesteld', 'Met MAIL_MAILER=log komt er geen enkele mail aan bij een ouder.');
         $this->waarschuwing($gateway->isConnected(), 'De betaalprovider is aangesloten', 'Zonder MOLLIE_KEY kan een ouder niet betalen; de administratie werkt wel.');
+        $this->eis(! $productie || blank(config('services.mollie.key')) || str_starts_with((string) config('services.mollie.key'), 'live_'), 'De betaalprovider gebruikt een live-sleutel', 'Met een test_-sleutel gaan ouders door een nagebootste betaling en komt er geen geld binnen.');
+        $this->waarschuwing(! $productie || ! in_array(config('logging.channels.'.config('logging.default').'.level'), ['debug'], true), 'Het logniveau staat niet op debug', 'Zet LOG_LEVEL=warning of error: op debug komen persoonsgegevens in de logs.');
         $this->waarschuwing(! blank(config('app.domain')), 'Er is een basisdomein voor subdomeinen', 'Zonder APP_DOMAIN krijgt geen enkele school een eigen adres.');
         $this->waarschuwing(file_exists(public_path('icons/icon-512.png')), 'De app-iconen staan klaar', 'Draai php artisan playerpath:icons.');
         $this->waarschuwing($this->heeftScholen(), 'Er is minstens één school', 'Zet er een op met php artisan school:create.');
@@ -128,5 +135,15 @@ class CheckProduction extends Command
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /** Draait dit op een adres dat bezoekers bereiken, en niet op een eigen machine? */
+    private function echtAdres(): bool
+    {
+        $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return $host !== ''
+            && ! in_array($host, ['localhost', '127.0.0.1', '::1'], true)
+            && ! preg_match('/\.(test|local|localhost|example)$/', $host);
     }
 }

@@ -92,8 +92,12 @@ class DashboardController extends Controller
 
         $eigenSpelers = $user->visiblePlayerIds();
 
+        // Nog geen kind gekoppeld (uitgenodigd zonder kind, of ontkoppeld):
+        // het gezinsscherm, leeg, met het aanbod om in te schrijven. Niet het
+        // schoolscherm: daar stonden de namen en verjaardagen van andermans
+        // kinderen op.
         if ($eigenSpelers === []) {
-            return $this->voorSchool($user);
+            return $this->voorGezin($user, []);
         }
 
         // Een speler met een eigen inlog ziet alleen zichzelf: de kaart, de

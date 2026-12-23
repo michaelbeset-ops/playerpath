@@ -14,9 +14,12 @@ use App\Models\Payment;
 use App\Models\Player;
 use App\Models\School;
 use App\Models\User;
+use App\Notifications\BetalingHerinnering;
 use App\Notifications\BetalingMislukt;
 use App\Notifications\IncassoAankondiging;
 use App\Support\Enrollment\EnrollmentSettings;
+use App\Support\Payments\DemoGateway;
+use App\Support\Payments\Mandates;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Payments\RemotePayment;
 use App\Support\Tenancy\Tenancy;
@@ -217,5 +220,73 @@ class DirectDebitPrepTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertSame([3, 7, 14], EnrollmentSettings::for($this->school->refresh())->get('dunning')['days']);
+    }
+
+    /**
+     * De vooraankondiging belooft een afschrijving rond dag veertien. Een "je
+     * bent te laat" op dag drie, met een betaallink, liet ouders dubbel betalen.
+     */
+    public function test_een_aangekondigde_incasso_krijgt_geen_te_laat_herinnering(): void
+    {
+        Notification::fake();
+
+        $this->orderRekening([
+            'status' => PaymentStatus::Open,
+            'method' => PaymentMethod::DirectDebit,
+            'due_on' => now()->subDays(5)->toDateString(),
+            'prenotified_at' => now()->subDays(5),
+        ]);
+
+        $this->artisan('payments:remind');
+        Notification::assertNotSentTo($this->ouder, BetalingHerinnering::class);
+
+        // Lukt de incasso niet (geen mandaat meer), dan komt hij alsnog.
+        $this->travelTo(now()->addDays(20));
+        $this->artisan('payments:remind');
+        Notification::assertSentTo($this->ouder, BetalingHerinnering::class);
+    }
+
+    public function test_een_mislukte_betaling_krijgt_alleen_haar_eigen_herinneringen(): void
+    {
+        Notification::fake();
+        EnrollmentSettings::save($this->school, ['dunning' => ['days' => [3]]]);
+
+        $this->orderRekening(['status' => PaymentStatus::Failed, 'due_on' => now()->subDays(30)->toDateString()]);
+
+        foreach (range(1, 6) as $week) {
+            $this->travelTo(now()->addWeeks(1));
+            $this->artisan('payments:remind');
+        }
+
+        Notification::assertSentToTimes($this->ouder, BetalingMislukt::class, 1);
+        Notification::assertNotSentTo($this->ouder, BetalingHerinnering::class);
+    }
+
+    /**
+     * Mollie herhaalt webhooks. Een oude betaling die nog eens langskwam maakte
+     * een ingetrokken mandaat weer geldig, en dan werd er weer afgeschreven.
+     */
+    public function test_een_ingetrokken_mandaat_blijft_ingetrokken(): void
+    {
+        $rekening = $this->orderRekening();
+        $this->actingAs($this->ouder)->post('/billing/payments/'.$rekening->id.'/betalen');
+        $this->gateway->markPaid('tr_test_'.$rekening->id, PaymentMethod::Ideal, mandate: 'mdt_abc', customer: 'cst_user_'.$this->ouder->id);
+        app(SyncPayment::class)->handle($rekening->refresh(), $this->gateway->fetch('tr_test_'.$rekening->id));
+
+        $mandaat = Mandate::firstOrFail();
+        app(Mandates::class)->revoke($mandaat);
+
+        app(SyncPayment::class)->handle($rekening->refresh(), $this->gateway->fetch('tr_test_'.$rekening->id));
+
+        $this->assertSame(MandateStatus::Revoked, $mandaat->refresh()->status);
+    }
+
+    public function test_de_demo_betaalprovider_bestaat_niet_op_productie(): void
+    {
+        config(['services.mollie.key' => null, 'services.payments.demo' => true]);
+        $this->app->forgetInstance(PaymentGateway::class);
+        $this->app->detectEnvironment(fn () => 'production');
+
+        $this->assertNotInstanceOf(DemoGateway::class, $this->app->make(PaymentGateway::class));
     }
 }

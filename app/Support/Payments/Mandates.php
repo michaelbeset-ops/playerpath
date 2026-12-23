@@ -3,6 +3,7 @@
 namespace App\Support\Payments;
 
 use App\Enums\MandateStatus;
+use App\Enums\PaymentStatus;
 use App\Models\Mandate;
 use App\Models\Payment;
 use App\Models\User;
@@ -65,7 +66,9 @@ class Mandates
      */
     public function recordFromPayment(Payment $payment, RemotePayment $remote): ?Mandate
     {
-        if ($remote->mandateReference === null) {
+        // Een mandaat ontstaat uit een betaalde eerste betaling. Een latere
+        // melding over die betaling (terugbetaald, gestorneerd) maakt niets aan.
+        if ($remote->mandateReference === null || $payment->status !== PaymentStatus::Paid) {
             return null;
         }
 
@@ -75,7 +78,16 @@ class Mandates
             return null;
         }
 
-        $mandaat = $ouder->mandates()->where('mandate_reference', $remote->mandateReference)->first()
+        $bestaand = $ouder->mandates()->where('mandate_reference', $remote->mandateReference)->first();
+
+        // Ingetrokken blijft ingetrokken. Een oude betaling die nog eens
+        // langskomt (een webhook die Mollie herhaalt) maakte hem weer geldig,
+        // en dan werd er weer afgeschreven bij een ouder die nee had gezegd.
+        if ($bestaand?->status === MandateStatus::Revoked) {
+            return $bestaand;
+        }
+
+        $mandaat = $bestaand
             ?? $ouder->mandates()->where('status', MandateStatus::Pending->value)->latest()->first()
             ?? $ouder->mandates()->make()->forceFill(['school_id' => $ouder->school_id]);
 

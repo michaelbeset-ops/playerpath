@@ -121,20 +121,57 @@ class ChildCardTest extends TestCase
         $this->assertContains('/help', $this->navHrefs($menu));
     }
 
-    public function test_een_kind_met_een_eigen_inlog_houdt_dat_account(): void
+    /**
+     * Een eigen inlog heeft een eigen wachtwoord (en misschien
+     * tweestapsverificatie). De kind-link logt daar niet op in: die zou dat
+     * allemaal overslaan, voor 400 dagen.
+     */
+    public function test_een_kind_met_een_eigen_inlog_logt_niet_in_via_de_link(): void
     {
+        $this->actingAs($this->eigenaar)->post("/players/{$this->speler->id}/kind-link");
+        $token = $this->speler->refresh()->child_token;
+
         $bestaand = User::factory()->for($this->school)->create();
         $bestaand->assignRole(Role::Speler->value);
         $this->speler->update(['user_id' => $bestaand->id]);
 
+        $this->app['auth']->forgetGuards();
+        $this->get("/kind/{$token}")->assertRedirect('/login');
+        $this->assertGuest();
+
+        // En een nieuwe link maken kan dan ook niet.
+        $this->actingAs($this->eigenaar)->post("/players/{$this->speler->id}/kind-link")->assertSessionHas('error');
+        $this->assertSame($token, $this->speler->refresh()->child_token);
+    }
+
+    public function test_iemand_anders_die_ingelogd_is_wordt_niet_stilletjes_gewisseld(): void
+    {
+        $this->actingAs($this->eigenaar)->post("/players/{$this->speler->id}/kind-link");
+        $token = $this->speler->refresh()->child_token;
+
+        $vreemde = User::factory()->for($this->school)->create();
+        $vreemde->assignRole(Role::Ouder->value);
+
+        $this->actingAs($vreemde)->get("/kind/{$token}")->assertRedirect('/dashboard')->assertSessionHas('status');
+        $this->assertAuthenticatedAs($vreemde);
+    }
+
+    public function test_intrekken_of_vernieuwen_logt_het_apparaat_uit(): void
+    {
         $this->actingAs($this->eigenaar)->post("/players/{$this->speler->id}/kind-link");
         $token = $this->speler->refresh()->child_token;
 
         $this->app['auth']->forgetGuards();
-        $this->get("/kind/{$token}")->assertRedirect('/dashboard');
+        $this->get("/kind/{$token}");
+        $kind = $this->speler->refresh()->user;
+        $wachtwoord = $kind->password;
+        $onthoud = $kind->remember_token;
 
-        $this->assertAuthenticatedAs($bestaand);
-        $this->assertSame($bestaand->id, $this->speler->refresh()->user_id);
+        $this->actingAs($this->eigenaar)->delete("/players/{$this->speler->id}/kind-link");
+
+        $kind->refresh();
+        $this->assertNotSame($wachtwoord, $kind->password);
+        $this->assertNotSame($onthoud, $kind->remember_token);
     }
 
     public function test_een_ingelogde_ouder_die_de_link_opent_wordt_het_kind(): void

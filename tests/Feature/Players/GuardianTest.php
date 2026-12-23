@@ -179,7 +179,9 @@ class GuardianTest extends TestCase
                 ->count('linkableGuardians', 0)
                 ->count('invitations', 0)
                 ->count('playerInvitations', 0)
-                ->where('account', null));
+                ->where('account', null)
+                // Geld ook niet: de aankopen zijn van de eigenaar.
+                ->count('purchases', 0));
 
         $this->actingAs($this->eigenaar)
             ->get('/players/'.$this->speler->id)

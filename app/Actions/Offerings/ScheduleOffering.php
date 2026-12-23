@@ -92,9 +92,13 @@ class ScheduleOffering
         $trainers = $product->trainers->pluck('id')->all();
         $nieuw = 0;
 
-        DB::transaction(function () use ($momenten, $groep, $product, $startsAt, $endsAt, $bestaand, $trainers, &$nieuw) {
+        // Dagen die de school bewust heeft weggehaald of verplaatst (zie
+        // Training::booted). Die komen niet terug.
+        $overslaan = array_flip($product->schedule['skip'] ?? []);
+
+        DB::transaction(function () use ($momenten, $groep, $product, $startsAt, $endsAt, $bestaand, $trainers, $overslaan, &$nieuw) {
             foreach ($momenten as $dag) {
-                if ($dag->isPast() || $bestaand->has($dag->format('Y-m-d'))) {
+                if ($dag->isPast() || $bestaand->has($dag->format('Y-m-d')) || isset($overslaan[$dag->format('Y-m-d')])) {
                     continue;
                 }
 
@@ -128,16 +132,43 @@ class ScheduleOffering
         if ($groep === null) {
             return Group::create([
                 'product_id' => $product->id,
-                'name' => $product->name,
+                'name' => $this->vrijeNaam($product->name),
                 'is_active' => true,
             ]);
         }
 
-        if ($groep->name !== $product->name) {
-            $groep->update(['name' => $product->name]);
+        if ($groep->name !== $product->name && ! str_starts_with($groep->name, $product->name.' (')) {
+            $groep->update(['name' => $this->vrijeNaam($product->name, $groep->id)]);
         }
 
         return $groep;
+    }
+
+    /**
+     * Een groepsnaam is uniek binnen de school. Heeft de school al een groep
+     * "Keepers O13" en heet het aanbod net zo, dan gaf dat een databasefout:
+     * het aanbod stond er wel, maar zonder groep en rooster, en elke volgende
+     * wijziging liep op dezelfde fout. Dan krijgt de groep een toevoeging.
+     */
+    protected function vrijeNaam(string $naam, ?int $behalve = null): string
+    {
+        $bezet = fn (string $kandidaat) => Group::where('name', $kandidaat)
+            ->when($behalve !== null, fn ($q) => $q->whereKeyNot($behalve))
+            ->exists();
+
+        if (! $bezet($naam)) {
+            return $naam;
+        }
+
+        foreach (['aanbod', ...range(2, 20)] as $toevoeging) {
+            $kandidaat = is_string($toevoeging) ? "{$naam} ({$toevoeging})" : "{$naam} (aanbod {$toevoeging})";
+
+            if (! $bezet($kandidaat)) {
+                return $kandidaat;
+            }
+        }
+
+        return $naam.' ('.now()->format('YmdHis').')';
     }
 
     /**

@@ -21,6 +21,7 @@ use App\Notifications\NieuweInschrijving;
 use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Enrollment\OrderWriter;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -88,7 +89,7 @@ class SubmitEnrollment
 
             foreach ($kinderen as $i => $kind) {
                 $aanbod = Product::findOrFail($kind['product_id']);
-                $optie = PaymentOption::where('product_id', $aanbod->id)->findOrFail($kind['payment_option_id']);
+                $optie = PaymentOption::where('product_id', $aanbod->id)->whereNull('archived_at')->findOrFail($kind['payment_option_id']);
                 $vol = $aanbod->isFull();
 
                 // Vol en geen wachtlijst: dan is er niets om op te wachten.
@@ -115,7 +116,8 @@ class SubmitEnrollment
                     'payment_method' => $ouderGegevens['payment_method'] ?? null,
                     'waitlist' => $vol,
                     'note' => $note,
-                    'details' => $kind['details'] ?? null,
+                    // Alleen de velden die het formulier kent; geen vrije sleutels.
+                    'details' => Arr::only($kind['details'] ?? [], ['kledingmaat', 'niveau', 'medisch']) ?: null,
                 ]);
 
                 $inschrijving->forceFill(['player_id' => $speler->id])->save();
@@ -205,8 +207,13 @@ class SubmitEnrollment
             'name' => $gegevens['name'],
             'email' => $gegevens['email'],
             'password' => $gegevens['password'],
-            'email_verified_at' => now(),
         ]);
+        // Bewust níet bevestigd: dit formulier is openbaar en iedereen kan
+        // hier elk adres invullen. Bevestigd wordt het met de knop in de
+        // ontvangstmail, of door via de mail een wachtwoord te kiezen. Tot
+        // dan kan de school dit account niet aan een ander kind koppelen
+        // (GuardianController), zodat een vreemde met andermans adres niet
+        // bij de gegevens van diens kind komt.
         $ouder->assignRole(Role::Ouder->value);
 
         $nieuwAccount = true;

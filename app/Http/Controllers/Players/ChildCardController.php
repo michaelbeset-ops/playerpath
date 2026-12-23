@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Players;
 
 use App\Actions\Players\EnsurePlayerAccount;
+use App\Enums\Feature;
 use App\Http\Controllers\Controller;
 use App\Models\Player;
+use App\Support\Features\Features;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,9 +56,28 @@ class ChildCardController extends Controller
             fn () => Player::where('child_token', $token)->where('is_active', true)->with(['school', 'user'])->first()
         );
 
-        abort_if($player === null || ! $player->school?->is_active, HttpResponse::HTTP_NOT_FOUND);
+        abort_if($player === null || ! $player->school?->is_active || ! Features::enabledFor($player->school, Feature::Ontwikkeling), HttpResponse::HTTP_NOT_FOUND);
 
         $this->tenancy->set($player->school);
+
+        // Een speler met een eigen inlog (eigen e-mailadres en wachtwoord,
+        // misschien met tweestapsverificatie) logt daarmee in. De kind-link
+        // zou die beveiliging overslaan, voor 400 dagen.
+        if ($player->user !== null && ! $player->user->isKindAccount()) {
+            return redirect()->route('login')
+                ->with('status', "{$player->first_name} heeft een eigen inlog. Log daarmee in; deze link werkt niet meer.");
+        }
+
+        // Iemand anders dan het kind of zijn ouder is al ingelogd: niet
+        // stilletjes wisselen. Anders kan elke link iemand uit zijn eigen
+        // account halen en in dat van een ander kind zetten.
+        $huidig = Auth::user();
+
+        if ($huidig !== null && $huidig->id !== $player->user_id && ! $player->guardians()->whereKey($huidig->id)->exists()) {
+            return redirect()->route('dashboard')
+                ->with('status', "Deze link is voor {$player->first_name}. Log eerst uit als je hem op dit apparaat wilt gebruiken.");
+        }
+
         $user = $this->accounts->handle($player);
 
         // Wie al ingelogd was (de ouder die de link test) wordt netjes
@@ -84,7 +105,12 @@ class ChildCardController extends Controller
     {
         $this->authorize('share', $player);
 
+        if ($player->user !== null && ! $player->user->isKindAccount()) {
+            return back()->with('error', "{$player->first_name} heeft een eigen inlog. Een kind-link is dan niet nodig.");
+        }
+
         $bestond = $player->hasChildLink();
+        $this->logUit($player);
 
         $player->forceFill([
             'child_token' => Str::random(48),
@@ -101,7 +127,31 @@ class ChildCardController extends Controller
         $this->authorize('share', $player);
 
         $player->forceFill(['child_token' => null, 'child_link_at' => null])->save();
+        $this->logUit($player);
 
         return back()->with('status', "De link van {$player->first_name} werkt niet meer.");
+    }
+
+    /**
+     * Apparaten die met de oude link zijn ingelogd eruit.
+     *
+     * Alleen het token weghalen liet een tablet die al ingelogd was dat
+     * blijven, 400 dagen lang (de onthoud-cookie). Een nieuw wachtwoord en
+     * een nieuw onthoud-token maken elke bestaande sessie ongeldig
+     * (AuthenticateSession). Niemand kent het wachtwoord van een
+     * kind-account, dus er gaat niets verloren.
+     */
+    protected function logUit(Player $player): void
+    {
+        $kind = $player->user;
+
+        if ($kind === null || ! $kind->isKindAccount()) {
+            return;
+        }
+
+        $kind->forceFill([
+            'password' => Str::random(40),
+            'remember_token' => Str::random(60),
+        ])->save();
     }
 }
