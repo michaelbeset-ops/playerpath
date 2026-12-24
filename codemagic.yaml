@@ -60,7 +60,15 @@ workflows:
           agvtool new-version -all "$BUILD_NUMBER"
 
       - name: App bouwen (.ipa)
-        script: xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"
+        # Mislukt het bouwen, dan toont xcpretty alleen "Failed to archive".
+        # De echte fout staat in het volledige xcodebuild-log; die zetten we hier
+        # in de uitvoer, zodat je niet eerst de artefacten hoeft te downloaden.
+        script: |
+          if ! xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"; then
+            echo "---- Foutmeldingen uit het xcodebuild-log ----"
+            grep -h -E "error:|: error|fatal error|Error Domain|requires a provisioning profile|No profiles" /tmp/xcodebuild_logs/*.log | sort -u | head -80 || true
+            exit 1
+          fi
 
     artifacts:
       - "**/build/ios/ipa/*.ipa"
