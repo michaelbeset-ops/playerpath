@@ -1,6 +1,6 @@
 require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
 
-platform :ios, '14.0'
+platform :ios, '15.0'
 use_frameworks!
 
 # workaround to avoid Xcode caching of Pods that requires
@@ -26,4 +26,13 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # Xcode 27 bouwt niet meer voor iOS 14. De Capacitor-pods zeggen zelf nog 14.0,
+  # dus die zetten we hier gelijk met de app.
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 15.0
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      end
+    end
+  end
 end
