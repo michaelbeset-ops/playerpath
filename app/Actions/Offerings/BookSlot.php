@@ -73,20 +73,27 @@ class BookSlot
      * De rekening blijft staan. Wat er is afgesproken hoort in de historie te
      * blijven; of er iets terugbetaald wordt is een gesprek tussen de school en
      * de ouder, geen automatische boeking.
+     *
+     * Kwam het moment uit een aanvraag (PlanPrivateTraining), dan verdwijnt het:
+     * dat uur was een afspraak met één gezin, geen vrij moment voor de shop. De
+     * aanvraag zelf is daarna opnieuw in te plannen.
      */
-    public function release(Slot $slot): Slot
+    public function release(Slot $slot): void
     {
         DB::transaction(function () use ($slot) {
             $slot->training?->delete();
 
+            if ($slot->enrollment_id !== null) {
+                $slot->delete();
+
+                return;
+            }
+
             $slot->forceFill([
                 'player_id' => null,
                 'purchase_id' => null,
-                'enrollment_id' => null,
                 'booked_at' => null,
             ])->save();
         });
-
-        return $slot->refresh();
     }
 }

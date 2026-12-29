@@ -26,6 +26,18 @@ class NieuweInschrijving extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        // Een privétraining vraagt iets anders van de school: eerst bellen, dan inplannen.
+        if ($this->enrollment->isPrivateRequest()) {
+            return $this->schoolMail($notifiable)
+                ->subject("Aanvraag privétraining: {$this->enrollment->child_name}")
+                ->greeting("Aanvraag privétraining: {$this->enrollment->child_name}")
+                ->line("{$this->enrollment->guardian_name} vraagt een privétraining aan voor {$this->enrollment->child_name} ({$this->enrollment->position->label()}, {$this->enrollment->age} jaar).")
+                ->line('Neem contact op om een moment af te spreken en zet de training daarna in de agenda. Telefoonnummer, e-mailadres en de voorkeur van de ouder staan bij de aanvraag.')
+                ->action('Bekijk de aanvraag', route('enrollments.index'))
+                ->line('Er is nog niets betaald. De ouder krijgt het betaalverzoek zodra je de training inplant.')
+                ->salutation($this->schoolSalutation($notifiable));
+        }
+
         return $this->schoolMail($notifiable)
             ->subject("Nieuwe inschrijving: {$this->enrollment->child_name}")
             ->greeting("Nieuwe inschrijving: {$this->enrollment->child_name}")
@@ -42,7 +54,7 @@ class NieuweInschrijving extends Notification implements ShouldQueue
         return [
             'type' => 'nieuwe_inschrijving',
             'enrollment_id' => $this->enrollment->id,
-            'title' => "Nieuwe inschrijving: {$this->enrollment->child_name}",
+            'title' => ($this->enrollment->isPrivateRequest() ? 'Aanvraag privétraining: ' : 'Nieuwe inschrijving: ').$this->enrollment->child_name,
             'url' => '/enrollments',
         ];
     }

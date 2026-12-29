@@ -40,6 +40,10 @@ use RuntimeException;
  * - handmatig goedkeuren → **wacht op goedkeuring**; pas daarna kan er betaald worden;
  * - automatisch → **wacht op betaling**, of meteen **bevestigd** als er niets te betalen is.
  *
+ * Een **privétraining** is altijd een aanvraag: de school belt eerst en plant
+ * hem dan in (PlanPrivateTraining). Ook bij automatisch goedkeuren wacht hij
+ * dus op de school, met alles wat op dezelfde order staat.
+ *
  * De speler ontstaat hier al, óók bij wachten: anders kan de school niemand
  * bereiken, en de ouder kan meteen inloggen en zijn kind zien. In een groep
  * komt het kind pas bij de bevestiging (ConfirmEnrollment).
@@ -166,7 +170,9 @@ class SubmitEnrollment
             if ($regels !== []) {
                 $order = $this->orders->write($settings, $regels, $ouder, $code, $note);
 
-                if ($settings->approvesManually()) {
+                $aanvraag = collect($regels)->contains(fn (array $regel) => $regel['enrollment']->isPrivateRequest());
+
+                if ($settings->approvesManually() || $aanvraag) {
                     foreach ($regels as $regel) {
                         $regel['enrollment']->transitionTo(EnrollmentStatus::AwaitingApproval);
                     }

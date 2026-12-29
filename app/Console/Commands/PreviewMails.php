@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Enums\TrainingEnrollmentStatus;
 use App\Models\Announcement;
@@ -166,6 +167,15 @@ class PreviewMails extends Command
         ]);
         $inschrijving->forceFill(['refund_cents' => 6000, 'cancellation_reason' => 'Verhuisd'])->save();
 
+        $aanvraag = Enrollment::factory()->for($school)->create([
+            'first_name' => 'Sem',
+            'last_name' => 'de Vries',
+            'guardian_name' => 'Anna de Vries',
+            'guardian_email' => 'anna@voorbeeld.nl',
+            'guardian_user_id' => $ouder->id,
+            'product_id' => Product::factory()->for($school)->create(['name' => 'Privétraining', 'type' => ProductType::Privetraining])->id,
+        ]);
+
         $rapport = Report::factory()->for($school)->for($speler)->create(['trainer_id' => $eigenaar->id]);
 
         $doel = Goal::factory()->for($school)->for($speler)->create();
@@ -203,7 +213,7 @@ class PreviewMails extends Command
 
         return compact(
             'school', 'eigenaar', 'ouder', 'speler', 'groep', 'training', 'aanbod',
-            'order', 'rekening', 'inschrijving', 'rapport', 'doel', 'mededeling',
+            'order', 'rekening', 'inschrijving', 'aanvraag', 'rapport', 'doel', 'mededeling',
             'losseAanmelding', 'uitnodiging', 'uitnodigingEigenaar',
         );
     }
@@ -222,6 +232,8 @@ class PreviewMails extends Command
             'uitnodiging-eigenaar' => fn () => [new Notifications\Uitnodiging($w['uitnodigingEigenaar'], $w['uitnodigingEigenaar']->linkToken), $eigenaar],
             'inschrijving-ontvangen' => fn () => [new Notifications\InschrijvingOntvangen([$w['inschrijving']], $w['order'], true), $ouder],
             'inschrijving-goedgekeurd' => fn () => [new Notifications\InschrijvingGoedgekeurd($w['speler'], $w['rekening']), $ouder],
+            'privetraining-aanvraag' => fn () => [new Notifications\NieuweInschrijving($w['aanvraag']), $eigenaar],
+            'privetraining-ingepland' => fn () => [new Notifications\PrivetrainingIngepland($w['training'], $w['speler'], $w['rekening']), $ouder],
             'inschrijving-geannuleerd-ouder' => fn () => [new Notifications\InschrijvingGeannuleerd($w['inschrijving'], false), $ouder],
             'inschrijving-geannuleerd-school' => fn () => [new Notifications\InschrijvingGeannuleerd($w['inschrijving'], true), $eigenaar],
             'inschrijving-afgewezen' => fn () => [new Notifications\InschrijvingAfgewezen($w['inschrijving']), $ouder],

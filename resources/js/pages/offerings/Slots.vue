@@ -19,6 +19,8 @@ interface Moment {
     player: string | null;
     player_id: number | null;
     reserved: boolean;
+    /** Ingepland op aanvraag van een ouder. */
+    requested: boolean;
     has_passed: boolean;
 }
 
@@ -50,9 +52,11 @@ const voegToe = () =>
     });
 
 const haalWeg = (moment: Moment) => {
-    const vraag = moment.player
-        ? `De boeking van ${moment.player} terugdraaien? Het moment komt weer vrij; de rekening blijft staan.`
-        : 'Dit moment weghalen?';
+    const vraag = moment.requested
+        ? `De training van ${moment.player} uit de agenda halen? De aanvraag blijft bij Inschrijvingen staan; daar plan je hem opnieuw in.`
+        : moment.player
+          ? `De boeking van ${moment.player} terugdraaien? Het moment komt weer vrij; de rekening blijft staan.`
+          : 'Dit moment weghalen?';
 
     if (confirm(vraag)) {
         router.delete(`/aanbod/${props.product.id}/momenten/${moment.id}`, { preserveScroll: true });
@@ -86,7 +90,6 @@ const geboekt = computed(() => props.slots.filter((s) => s.player_id).length);
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto w-full max-w-3xl p-4">
-
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
                     <p class="text-xs uppercase tracking-wide text-muted-foreground">{{ product.type }}</p>
@@ -236,7 +239,10 @@ const geboekt = computed(() => props.slots.filter((s) => s.player_id).length);
 
             <div v-else class="mt-6 rounded-2xl border border-dashed border-border bg-card/50 p-8 text-center">
                 <p class="font-medium">Nog geen momenten</p>
-                <p class="mt-1 text-sm text-muted-foreground">Zet hierboven neer wanneer je kunt; ouders kiezen daaruit in de shop.</p>
+                <p class="mt-1 text-sm text-muted-foreground">
+                    Zet hierboven neer wanneer je kunt; ouders kiezen daaruit in de shop. Liever zelf afspreken? Laat dit leeg: ouders vragen de
+                    training dan aan en jij plant hem in bij Inschrijvingen.
+                </p>
             </div>
         </div>
     </AppLayout>

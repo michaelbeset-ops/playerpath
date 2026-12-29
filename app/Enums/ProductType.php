@@ -53,7 +53,7 @@ enum ProductType: string
             self::Blok => 'Een vaste reeks trainingen tussen twee datums, bijvoorbeeld zes weken.',
             self::Kamp => 'Een kamp, clinic of toernooi op vaste dagen.',
             self::LosseTraining => 'Eén training, één keer betalen.',
-            self::Privetraining => 'Eén op één, op een moment dat jullie samen kiezen.',
+            self::Privetraining => 'Eén op één. Ouders boeken een vrij moment, of vragen er een aan en jij plant hem in.',
             self::SmallGroup => 'Met een klein groepje, met een vaste reeks momenten.',
             self::Rittenkaart => 'Een aantal beurten die opraken zodra een trainer iemand aanwezig meldt.',
             self::Proefles => 'Eén keer meetrainen om te kijken of het bevalt, gratis of tegen een klein bedrag.',

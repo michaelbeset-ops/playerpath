@@ -2,15 +2,15 @@
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { CalendarRange, Info, MapPin, ShoppingBag, Ticket, Users } from 'lucide-vue-next';
+import { CalendarPlus, CalendarRange, Info, MapPin, ShoppingBag, Ticket, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 /**
  * De shop: het aanbod van de school, per soort gegroepeerd, compact.
  *
  * Elk aanbod brengt je direct in de inschrijving van dát aanbod; "voor wie"
- * kies je daar. Alleen een privétraining boek je hier zelf, op een moment:
- * daar hoort geen inschrijfstap bij maar een agenda.
+ * kies je daar. Een privétraining boek je hier op een vrij moment, of je vraagt
+ * er een aan: dan belt de school en plant zij hem in.
  */
 interface Product {
     id: number;
@@ -36,6 +36,8 @@ const props = defineProps<{
     groups: { key: string; title: string; products: Product[] }[];
     players: { id: number; name: string }[];
     connected: boolean;
+    /** Aanvragen kan alleen als de school de inschrijfpagina aan heeft. */
+    canRequest: boolean;
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Shop', href: '/shop' }];
@@ -67,7 +69,6 @@ const boek = (product: Product) => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto w-full max-w-3xl p-4">
-
             <h1 class="text-2xl font-semibold tracking-tight">Shop</h1>
             <p class="mt-1 text-sm text-muted-foreground">Het aanbod van de school. Tik op iets om je kind in te schrijven.</p>
 
@@ -127,7 +128,7 @@ const boek = (product: Product) => {
 
                                 <!-- Privétraining: hier boeken, op een moment. -->
                                 <template v-if="product.type_key === 'privetraining'">
-                                    <div v-if="players.length > 1" class="mt-3 grid gap-1">
+                                    <div v-if="product.slots.length && players.length > 1" class="mt-3 grid gap-1">
                                         <label :for="'speler_' + product.id" class="text-sm font-medium">Voor wie?</label>
                                         <select
                                             :id="'speler_' + product.id"
@@ -167,11 +168,12 @@ const boek = (product: Product) => {
                                             </span>
                                         </label>
                                     </div>
-                                    <p v-else class="mt-3 rounded-lg bg-secondary p-3 text-sm text-muted-foreground">
+                                    <p v-else-if="!canRequest" class="mt-3 rounded-lg bg-secondary p-3 text-sm text-muted-foreground">
                                         Er staan nu geen vrije momenten. Neem contact op met de school.
                                     </p>
 
                                     <button
+                                        v-if="product.slots.length"
                                         type="button"
                                         class="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60 sm:w-auto"
                                         :disabled="bezig === product.id || !gekozenMoment[product.id]"
@@ -180,6 +182,28 @@ const boek = (product: Product) => {
                                         <ShoppingBag class="size-4" />
                                         {{ connected && !product.is_free ? 'Boeken en afrekenen' : 'Boeken' }}
                                     </button>
+
+                                    <template v-if="canRequest">
+                                        <p class="mt-3 text-sm text-muted-foreground">
+                                            {{
+                                                product.slots.length
+                                                    ? 'Past er geen moment? Vraag een training aan; de school belt je om iets af te spreken.'
+                                                    : 'De school belt je om samen een moment te kiezen.'
+                                            }}
+                                        </p>
+                                        <a
+                                            :href="product.enroll_url"
+                                            class="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition sm:w-auto"
+                                            :class="
+                                                product.slots.length
+                                                    ? 'border border-border hover:border-primary'
+                                                    : 'bg-primary text-primary-foreground hover:opacity-90'
+                                            "
+                                        >
+                                            <CalendarPlus class="size-4" />
+                                            Training aanvragen
+                                        </a>
+                                    </template>
                                 </template>
 
                                 <!-- Al het andere: direct de inschrijving van dit aanbod in. -->

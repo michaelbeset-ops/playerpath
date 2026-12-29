@@ -115,7 +115,7 @@ class MyBillingController extends Controller
         $inschrijvingen = Enrollment::whereIn('player_id', $spelerIds)
             // De orderregels meteen mee: het restitutiebedrag hoeft dan niet per
             // inschrijving een eigen query.
-            ->with(['product', 'order.payments', 'order.lines', 'order.enrollments'])
+            ->with(['product', 'slots.training', 'order.payments', 'order.lines', 'order.enrollments'])
             ->whereNotIn('status', [EnrollmentStatus::Declined->value, EnrollmentStatus::Expired->value])
             ->latest()
             ->limit(12)
@@ -126,20 +126,20 @@ class MyBillingController extends Controller
                 // staat het vastgelegde bedrag er.
                 $terug = $e->status === EnrollmentStatus::Cancelled
                     ? (int) $e->refund_cents
-                    : $beleid->refundCents($e->order?->refundableCentsFor($e) ?? 0, $e->product?->starts_on);
+                    : $beleid->refundCents($e->order?->refundableCentsFor($e) ?? 0, $e->startsOn());
 
                 return [
                     'id' => $e->id,
                     'child' => $e->first_name,
                     'product' => $e->product?->name,
-                    'starts_on' => $e->product?->starts_on?->format('d-m-Y'),
+                    'starts_on' => $e->startsOn()?->format('d-m-Y'),
                     'ends_on' => $e->product?->ends_on?->format('d-m-Y'),
                     'status' => $e->status->value,
-                    'status_label' => $e->status->label(),
+                    'status_label' => $e->isPrivateRequest() && $e->status === EnrollmentStatus::AwaitingApproval ? 'Aangevraagd' : $e->status->label(),
                     'can_cancel' => $e->status->canTransitionTo(EnrollmentStatus::Cancelled) && ! $e->status->isOpen(),
                     'refund' => Money::format($terug),
                     'refund_cents' => $terug,
-                    'is_free' => $beleid->isFree($e->product?->starts_on),
+                    'is_free' => $beleid->isFree($e->startsOn()),
                 ];
             })
             ->values();
