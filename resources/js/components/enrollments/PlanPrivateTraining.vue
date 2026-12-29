@@ -10,12 +10,21 @@ import { watch } from 'vue';
  * scherm heb je open terwijl je belt.
  */
 const props = defineProps<{
-    enrollment: { id: number; order_total: string | null; order_status: string | null; status: string; location_id: number | null };
+    enrollment: {
+        id: number;
+        order_total: string | null;
+        order_status: string | null;
+        status: string;
+        location_id: number | null;
+        preferred: { dates: { value: string; label: string; past: boolean }[]; dayparts: string | null } | null;
+    };
     trainers: { id: number; name: string }[];
     locations: { id: number; name: string }[];
 }>();
 
 const emit = defineEmits<{ close: [] }>();
+
+const voorkeursdagen = (props.enrollment.preferred?.dates ?? []).filter((d) => !d.past);
 
 const form = useForm({
     date: '',
@@ -55,6 +64,20 @@ const id = (naam: string) => naam + '_' + props.enrollment.id;
 
         <div>
             <label :for="id('datum')" class="block text-sm font-medium">Datum</label>
+            <!-- De dagen die de ouder aantikte: één tik en de datum staat er. -->
+            <div v-if="voorkeursdagen.length" class="mb-2 mt-1 flex flex-wrap gap-2">
+                <button
+                    v-for="dag in voorkeursdagen"
+                    :key="dag.value"
+                    type="button"
+                    :aria-pressed="form.date === dag.value"
+                    class="inline-flex min-h-11 items-center rounded-full border px-3 text-sm transition"
+                    :class="form.date === dag.value ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-border'"
+                    @click="form.date = dag.value"
+                >
+                    {{ dag.label }}
+                </button>
+            </div>
             <input :id="id('datum')" v-model="form.date" type="date" required :class="veld" />
             <InputError :message="form.errors.date" />
         </div>

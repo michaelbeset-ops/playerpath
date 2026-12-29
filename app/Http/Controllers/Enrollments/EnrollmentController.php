@@ -22,6 +22,7 @@ use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -89,7 +90,16 @@ class EnrollmentController extends Controller
             'waitlist' => $e->status === EnrollmentStatus::Waitlist,
             'payment_method' => $e->payment_method?->label(),
             'note' => $e->note,
-            'details' => $e->details,
+            // De voorkeursdagen staan er apart bij, als dagen in plaats van losse sleutels.
+            'details' => Arr::except($e->details ?? [], ['preferred_dates', 'preferred_dayparts']) ?: null,
+            'preferred' => $e->preferredDates() === [] ? null : [
+                'dates' => array_map(fn (CarbonImmutable $dag) => [
+                    'value' => $dag->toDateString(),
+                    'label' => $dag->translatedFormat('D j M'),
+                    'past' => $dag->isBefore(today()),
+                ], $e->preferredDates()),
+                'dayparts' => $e->preferredDayparts(),
+            ],
             'status' => $e->status->value,
             'status_label' => $e->status === EnrollmentStatus::AwaitingApproval && $e->isPrivateRequest()
                 ? 'Nog inplannen'

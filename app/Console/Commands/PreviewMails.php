@@ -174,6 +174,7 @@ class PreviewMails extends Command
             'guardian_email' => 'anna@voorbeeld.nl',
             'guardian_user_id' => $ouder->id,
             'product_id' => Product::factory()->for($school)->create(['name' => 'Privétraining', 'type' => ProductType::Privetraining])->id,
+            'details' => ['preferred_dates' => [now()->addWeek()->toDateString(), now()->addDays(10)->toDateString()], 'preferred_dayparts' => ['middag']],
         ]);
 
         $rapport = Report::factory()->for($school)->for($speler)->create(['trainer_id' => $eigenaar->id]);

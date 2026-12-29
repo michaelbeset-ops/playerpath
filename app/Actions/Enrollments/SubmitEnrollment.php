@@ -7,6 +7,7 @@ use App\Enums\EnrollmentStatus;
 use App\Enums\ParticipationStatus;
 use App\Enums\PlayerPosition;
 use App\Enums\ProductAudience;
+use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Models\Consent;
 use App\Models\ConsentDocument;
@@ -69,6 +70,7 @@ class SubmitEnrollment
      *     product_id: int, payment_option_id: int, details?: array<string, mixed>
      * }>  $kinderen
      * @param  list<string>  $toestemmingen  de sleutels die zijn aangevinkt
+     * @param  array{preferred_dates?: list<string>, preferred_dayparts?: list<string>}  $voorkeur  alleen bij een aanvraag
      * @return array{order: Order|null, enrollments: list<Enrollment>, guardian: User, new_account: bool}
      */
     public function handle(
@@ -80,10 +82,11 @@ class SubmitEnrollment
         ?string $code = null,
         ?string $note = null,
         ?string $ip = null,
+        array $voorkeur = [],
     ): array {
         $nieuwAccount = false;
 
-        $uitkomst = DB::transaction(function () use ($settings, $ingelogd, $ouderGegevens, $kinderen, $toestemmingen, $code, $note, $ip, &$nieuwAccount) {
+        $uitkomst = DB::transaction(function () use ($settings, $ingelogd, $ouderGegevens, $kinderen, $toestemmingen, $code, $note, $ip, $voorkeur, &$nieuwAccount) {
             $ouder = $ingelogd ?? $this->ouder($ouderGegevens, $nieuwAccount);
 
             $documenten = ConsentDocument::query()->get()->keyBy('key');
@@ -121,7 +124,10 @@ class SubmitEnrollment
                     'waitlist' => $vol,
                     'note' => $note,
                     // Alleen de velden die het formulier kent; geen vrije sleutels.
-                    'details' => Arr::only($kind['details'] ?? [], ['kledingmaat', 'niveau', 'medisch']) ?: null,
+                    // Bij een aanvraag vragen we geen toestemmingen, dus ook niets medisch.
+                    'details' => ($aanbod->type === ProductType::Privetraining
+                        ? [...Arr::only($kind['details'] ?? [], ['kledingmaat', 'niveau']), ...array_filter($voorkeur)]
+                        : Arr::only($kind['details'] ?? [], ['kledingmaat', 'niveau', 'medisch'])) ?: null,
                 ]);
 
                 $inschrijving->forceFill(['player_id' => $speler->id])->save();

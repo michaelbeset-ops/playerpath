@@ -2045,7 +2045,12 @@ momenten neerzetten mag, hoeft niet.
 - **Een aanvraag is een gewone inschrijving** (`Enrollment::isPrivateRequest()`),
   geen eigen tabel. Speler, ouderaccount, toestemmingen en order bestonden al.
 - **Hij wacht altijd op de school**, ook bij automatisch goedkeuren, en vraagt
-  altijd een telefoonnummer. De voorkeur van de ouder staat in `note`.
+  altijd een telefoonnummer.
+- **De ouder tikt in een agenda aan welke dagen uitkomen** (`DayPicker`), met
+  optioneel een dagdeel. Ze staan in `enrollments.details` (`preferred_dates`,
+  `preferred_dayparts`); bij het inplannen zijn het knoppen die de datum invullen.
+- **Een aanvraag vraagt geen toestemmingen**, want er is nog niets afgesproken.
+  Daarom vraagt en bewaart hij ook geen medische bijzonderheden.
 - **Inplannen is goedkeuren** (`Actions\Enrollments\PlanPrivateTraining`, knop bij
   Inschrijvingen): datum, tijd, trainer en locatie, en daaruit ontstaan het
   geboekte moment, de training en pas dan de rekening. De ouder krijgt één

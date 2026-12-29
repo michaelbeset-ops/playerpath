@@ -30,6 +30,8 @@ interface Inschrijving {
     payment_method: string | null;
     note: string | null;
     details: Record<string, string | null> | null;
+    /** De dagen die de ouder bij een aanvraag in de agenda aantikte. */
+    preferred: { dates: { value: string; label: string; past: boolean }[]; dayparts: string | null } | null;
     status: string;
     status_label: string;
     received: string;
@@ -257,6 +259,14 @@ const detailLabels: Record<string, string> = { kledingmaat: 'Kledingmaat', nivea
                         <CalendarCheck class="size-4 shrink-0" />
                         <span class="min-w-0 first-letter:uppercase">{{ i.planned.when }}</span>
                     </Link>
+
+                    <div v-if="i.preferred && !i.planned" class="mt-2 rounded-lg bg-secondary px-3 py-2 text-sm">
+                        <p class="text-xs text-muted-foreground">Komt uit</p>
+                        <p>
+                            {{ i.preferred.dates.map((d) => d.label).join(', ')
+                            }}<template v-if="i.preferred.dayparts"> · {{ i.preferred.dayparts }}</template>
+                        </p>
+                    </div>
 
                     <p v-if="i.note" class="mt-2 rounded-lg bg-secondary px-3 py-2 text-sm">{{ i.note }}</p>
 

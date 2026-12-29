@@ -5,6 +5,7 @@ namespace Tests\Feature\Offerings;
 use App\Enums\EnrollmentStatus;
 use App\Enums\ProductType;
 use App\Enums\Role;
+use App\Models\Consent;
 use App\Models\Enrollment;
 use App\Models\Payment;
 use App\Models\PaymentOption;
@@ -79,9 +80,9 @@ class PrivateTrainingRequestTest extends TestCase
             'guardian_email' => 'marieke@voorbeeld.nl',
             'guardian_phone' => '0612345678',
             'password' => 'wachtwoord123',
-            'consents' => ['avg'],
             'payment_method' => 'cash',
-            'note' => 'Woensdagmiddag komt het beste uit.',
+            'preferred_dates' => [now()->addWeeks(2)->toDateString(), now()->addWeek()->toDateString()],
+            'preferred_dayparts' => ['middag'],
         ], $overschrijf);
     }
 
@@ -118,18 +119,25 @@ class PrivateTrainingRequestTest extends TestCase
         $aanvraag = $this->aanvraag();
 
         $this->assertSame(EnrollmentStatus::AwaitingApproval, $aanvraag->status);
-        $this->assertSame('Woensdagmiddag komt het beste uit.', $aanvraag->note);
+        $this->assertSame(
+            [now()->addWeek()->toDateString(), now()->addWeeks(2)->toDateString()],
+            array_map(fn ($dag) => $dag->toDateString(), $aanvraag->preferredDates()),
+        );
+        $this->assertSame('middag', $aanvraag->preferredDayparts());
         $this->assertSame(0, Payment::count());
         $this->assertSame(0, Training::count());
 
         Notification::assertSentTo($this->eigenaar, NieuweInschrijving::class, fn ($melding) => $melding->toArray($this->eigenaar)['title'] === 'Aanvraag privétraining: Sem de Vries'
-            && str_contains($melding->toMail($this->eigenaar)->subject, 'Aanvraag privétraining'));
+            && str_contains($melding->toMail($this->eigenaar)->subject, 'Aanvraag privétraining')
+            && str_contains(implode(' ', $melding->toMail($this->eigenaar)->introLines), now()->addWeek()->translatedFormat('l j F').' of '));
 
         $this->actingAs($this->eigenaar)->get('/enrollments')->assertInertia(fn ($page) => $page
             ->where('pending.0.can_plan', true)
             ->where('pending.0.can_approve', false)
             ->where('pending.0.guardian_phone', '0612345678')
             ->where('pending.0.planned', null)
+            ->where('pending.0.details', null)
+            ->where('pending.0.preferred.dates.0.value', now()->addWeek()->toDateString())
             ->count('trainers', 2));
     }
 
@@ -137,6 +145,41 @@ class PrivateTrainingRequestTest extends TestCase
     {
         $this->post('/inschrijven/keepersschool-rob', $this->formulier(['guardian_phone' => '']))
             ->assertSessionHasErrors('guardian_phone');
+    }
+
+    public function test_een_aanvraag_kiest_dagen_uit_de_agenda(): void
+    {
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier(['preferred_dates' => []]))
+            ->assertSessionHasErrors('preferred_dates');
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier(['preferred_dates' => [now()->subDay()->toDateString()]]))
+            ->assertSessionHasErrors('preferred_dates.0');
+        $this->post('/inschrijven/keepersschool-rob', $this->formulier(['preferred_dayparts' => ['nacht']]))
+            ->assertSessionHasErrors('preferred_dayparts.0');
+    }
+
+    public function test_een_aanvraag_vraagt_en_bewaart_geen_toestemmingen_of_medische_gegevens(): void
+    {
+        $formulier = $this->formulier(['consents' => ['avg', 'beeldrecht']]);
+        $formulier['children'][0]['details'] = ['medisch' => 'Pinda-allergie', 'niveau' => 'JO11-2'];
+
+        $this->post('/inschrijven/keepersschool-rob', $formulier)->assertSessionHasNoErrors();
+        app(Tenancy::class)->set($this->school);
+
+        $this->assertSame(0, Consent::count());
+        $this->assertArrayNotHasKey('medisch', Enrollment::sole()->details);
+        $this->assertSame('JO11-2', Enrollment::sole()->details['niveau']);
+    }
+
+    public function test_een_gewone_inschrijving_vraagt_de_toestemming_nog_wel(): void
+    {
+        app(Tenancy::class)->set($this->school);
+        $blok = Product::factory()->for($this->school)->blok(capaciteit: 10)->create();
+        $formulier = $this->formulier();
+        $formulier['children'][] = [...$formulier['children'][0], 'first_name' => 'Liam', 'product_id' => $blok->id, 'payment_option_id' => $blok->paymentOptions()->value('id')];
+        app(Tenancy::class)->forget();
+
+        // Ook als er een aanvraag naast staat: het blok is een echte inschrijving.
+        $this->post('/inschrijven/keepersschool-rob', $formulier)->assertSessionHasErrors('consents');
     }
 
     public function test_inplannen_zet_de_training_in_de_agenda_en_opent_de_rekening(): void
