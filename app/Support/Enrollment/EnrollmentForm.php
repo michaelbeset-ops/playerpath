@@ -92,6 +92,8 @@ class EnrollmentForm
             'description' => $product->description,
             'type' => $product->type->label(),
             'type_key' => $product->type->value,
+            // Een aanvraag: de school neemt contact op en plant hem dan in.
+            'is_request' => $product->type === ProductType::Privetraining,
             'is_trial' => $product->type === ProductType::Proefles,
             'image' => $product->image_url,
             'amount' => Money::format($product->amount_cents),

@@ -5,13 +5,16 @@ namespace App\Models;
 use App\Enums\EnrollmentStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PlayerPosition;
+use App\Enums\ProductType;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasStatusMachine;
+use Carbon\CarbonInterface;
 use Database\Factories\EnrollmentFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Enrollment extends Model
 {
@@ -95,6 +98,57 @@ class Enrollment extends Model
     public function handledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'handled_by_id');
+    }
+
+    /** De momenten die uit deze inschrijving zijn ingepland (alleen bij een privétraining). */
+    public function slots(): HasMany
+    {
+        return $this->hasMany(Slot::class);
+    }
+
+    /**
+     * Een aanvraag voor een privétraining: geen plek in een vast rooster, maar
+     * een vraag om een afspraak. Zie Actions\Enrollments\PlanPrivateTraining.
+     */
+    public function isPrivateRequest(): bool
+    {
+        return $this->product?->type === ProductType::Privetraining;
+    }
+
+    /**
+     * De training die voor deze aanvraag in de agenda staat. Afgeleid, niet
+     * opgeslagen: is hij verwijderd of afgezegd, dan is er weer niets gepland.
+     */
+    public function plannedTraining(): ?Training
+    {
+        return $this->slots
+            ->map(fn (Slot $slot) => $slot->training)
+            ->filter(fn (?Training $training) => $training !== null && ! $training->isCancelled())
+            ->sortBy('starts_at')
+            ->last();
+    }
+
+    /** Kan de school hier (opnieuw) een training voor inplannen? */
+    public function canBePlanned(): bool
+    {
+        return $this->isPrivateRequest()
+            && in_array($this->status, [
+                EnrollmentStatus::AwaitingApproval,
+                EnrollmentStatus::AwaitingPayment,
+                EnrollmentStatus::PaymentFailed,
+                EnrollmentStatus::Confirmed,
+                EnrollmentStatus::Active,
+            ], strict: true)
+            && $this->plannedTraining() === null;
+    }
+
+    /**
+     * Wanneer het begint, voor het restitutiebeleid. Een aanbod heeft een
+     * startdatum; bij een privétraining is dat de afspraak zelf.
+     */
+    public function startsOn(): ?CarbonInterface
+    {
+        return $this->isPrivateRequest() ? $this->plannedTraining()?->starts_at : $this->product?->starts_on;
     }
 
     /** Wat nog bij de school ligt om goed te keuren. */

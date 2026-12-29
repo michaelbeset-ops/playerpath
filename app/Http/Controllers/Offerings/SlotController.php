@@ -48,6 +48,8 @@ class SlotController extends Controller
                 'player_id' => $slot->player_id,
                 // Vastgehouden door een inschrijving die nog op goedkeuring wacht.
                 'reserved' => $slot->player_id === null && $slot->enrollment_id !== null,
+                // Ingepland op aanvraag: terugdraaien maakt geen vrij moment.
+                'requested' => $slot->player_id !== null && $slot->enrollment_id !== null,
                 'has_passed' => $slot->starts_at->isPast(),
             ]);
 
@@ -162,9 +164,12 @@ class SlotController extends Controller
         abort_unless($slot->product_id === $product->id, 404);
 
         if ($slot->player_id !== null) {
+            $opAanvraag = $slot->enrollment_id !== null;
             $boeken->release($slot);
 
-            return back()->with('status', 'De boeking is teruggedraaid. Het moment is weer vrij.');
+            return back()->with('status', $opAanvraag
+                ? 'De training is uit de agenda. De aanvraag staat nog bij Inschrijvingen; daar plan je hem opnieuw in.'
+                : 'De boeking is teruggedraaid. Het moment is weer vrij.');
         }
 
         $slot->delete();

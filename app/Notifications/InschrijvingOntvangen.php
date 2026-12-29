@@ -53,7 +53,9 @@ class InschrijvingOntvangen extends Notification implements ShouldQueue
             EnrollmentStatus::Waitlist => $bericht
                 ->line('Dit aanbod zit vol. Je staat op de wachtlijst; zodra er plek is hoor je het, en je betaalt pas dan.'),
             EnrollmentStatus::AwaitingApproval => $bericht
-                ->line('De school bekijkt je aanmelding. Zodra die is goedgekeurd krijg je bericht, met daarin hoe je betaalt.'),
+                ->line($eerste->isPrivateRequest()
+                    ? 'De school neemt contact met je op om een moment af te spreken. Je betaalt pas als de training is ingepland.'
+                    : 'De school bekijkt je aanmelding. Zodra die is goedgekeurd krijg je bericht, met daarin hoe je betaalt.'),
             EnrollmentStatus::AwaitingPayment => $this->betaalregel($bericht),
             default => $bericht->line('De inschrijving is rond. Welkom!'),
         };

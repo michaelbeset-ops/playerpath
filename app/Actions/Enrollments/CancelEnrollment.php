@@ -45,9 +45,10 @@ class CancelEnrollment
 
         $instellingen = EnrollmentSettings::for($enrollment->school);
         $beleid = RefundPolicy::for($instellingen);
-        $start = $enrollment->product?->starts_on;
+        $start = $enrollment->startsOn();
+        $training = $enrollment->plannedTraining();
 
-        DB::transaction(function () use ($enrollment, $door, $reden, $beleid, $start) {
+        DB::transaction(function () use ($enrollment, $door, $reden, $beleid, $start, $training) {
             $order = $enrollment->order;
             $betaald = $order?->refundableCentsFor($enrollment) ?? 0;
             $restitutie = $beleid->refundCents($betaald, $start);
@@ -76,6 +77,14 @@ class CancelEnrollment
                         ->filter(fn (Payment $p) => $p->status->isPayable() && $p->canTransitionTo(PaymentStatus::Cancelled))
                         ->each(fn (Payment $p) => $p->transitionTo(PaymentStatus::Cancelled));
                 }
+            }
+
+            // Een ingeplande privétraining gaat uit de agenda; wat al geweest is
+            // draagt aanwezigheid en blijft staan.
+            if ($training !== null && ! $training->hasPassed()) {
+                $moment = $training->slot;
+                $training->delete();
+                $moment?->delete();
             }
 
             $enrollment->transitionTo(EnrollmentStatus::Cancelled, [

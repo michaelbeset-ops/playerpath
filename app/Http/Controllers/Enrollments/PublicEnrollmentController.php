@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Enrollments;
 use App\Actions\Enrollments\SubmitEnrollment;
 use App\Enums\Feature;
 use App\Enums\PlayerPosition;
+use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ValidateCsrfTokens;
 use App\Models\ConsentDocument;
@@ -176,11 +177,18 @@ class PublicEnrollmentController extends Controller
             $verplicht = collect(ConsentDocument::allForSchool())->where('required', true)->pluck('key')->all();
             $methoden = array_column($this->form->betaalmethoden($school), 'value');
 
+            // Bij een privétraining neemt de school contact op om een moment af
+            // te spreken; zonder nummer kan ze dat niet.
+            $aanvraag = Product::query()
+                ->whereIn('id', collect($request->input('children'))->pluck('product_id')->filter(fn ($id) => is_numeric($id)))
+                ->where('type', ProductType::Privetraining->value)
+                ->exists();
+
             $validated = $request->validate([
                 ...$this->kindRegels($school),
                 'guardian_name' => [Rule::requiredIf($ouder === null), 'nullable', 'string', 'max:255'],
                 'guardian_email' => [Rule::requiredIf($ouder === null), 'nullable', 'email', 'max:255'],
-                'guardian_phone' => ['nullable', 'string', 'max:40'],
+                'guardian_phone' => [Rule::requiredIf($aanvraag), 'nullable', 'string', 'max:40'],
                 'relationship' => ['nullable', 'string', 'max:50'],
                 'password' => [Rule::requiredIf($ouder === null), 'nullable', 'string', Password::defaults(), 'max:200'],
                 'consents' => ['nullable', 'array'],
@@ -190,6 +198,7 @@ class PublicEnrollmentController extends Controller
                 'note' => ['nullable', 'string', 'max:2000'],
             ], [
                 ...self::kindMeldingen(),
+                'guardian_phone.required' => 'Vul je telefoonnummer in; de school belt je om een moment af te spreken.',
             ], [
                 'guardian_name' => 'Je naam',
                 'guardian_email' => 'Je e-mailadres',
@@ -243,6 +252,7 @@ class PublicEnrollmentController extends Controller
 
             $this->laatsteInzending = [
                 'status' => $eerste->status->value,
+                'is_request' => $eerste->isPrivateRequest(),
                 'names' => collect($uitkomst['enrollments'])->pluck('first_name')->join(', ', ' en '),
                 'new_account' => $uitkomst['new_account'],
                 'total' => $uitkomst['order']?->total_cents ? Money::format($uitkomst['order']->total_cents) : null,

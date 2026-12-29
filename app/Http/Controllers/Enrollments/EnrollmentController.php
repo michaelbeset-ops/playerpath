@@ -5,17 +5,24 @@ namespace App\Http\Controllers\Enrollments;
 use App\Actions\Enrollments\ApproveEnrollment;
 use App\Actions\Enrollments\CancelEnrollment;
 use App\Actions\Enrollments\DeclineEnrollment;
+use App\Actions\Enrollments\PlanPrivateTraining;
 use App\Enums\EnrollmentStatus;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Enrollment;
+use App\Models\Location;
 use App\Models\Payment;
+use App\Models\User;
+use App\Rules\TrainerOfSchool;
 use App\Support\Money\Money;
 use App\Support\Pagination\LoadMore;
 use App\Support\Payments\PaymentLink;
 use App\Support\Status\TransitionException;
 use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -36,7 +43,7 @@ class EnrollmentController extends Controller
     {
         $this->authorize('viewAny', Enrollment::class);
 
-        $relaties = ['product', 'paymentOption', 'order.payments'];
+        $relaties = ['product', 'paymentOption', 'order.payments', 'slots.training'];
 
         // Wat nog om een handeling vraagt staat er altijd helemaal: een
         // aanvraag die op pagina drie staat wordt niet goedgekeurd.
@@ -84,13 +91,26 @@ class EnrollmentController extends Controller
             'note' => $e->note,
             'details' => $e->details,
             'status' => $e->status->value,
-            'status_label' => $e->status->label(),
+            'status_label' => $e->status === EnrollmentStatus::AwaitingApproval && $e->isPrivateRequest()
+                ? 'Nog inplannen'
+                : $e->status->label(),
             'received' => $e->created_at->diffForHumans(),
             'handled_at' => $e->handled_at?->format('d-m-Y'),
             'player_id' => $e->player_id,
-            'can_approve' => in_array($e->status, [EnrollmentStatus::AwaitingApproval, EnrollmentStatus::Waitlist], strict: true),
+            // Een privétraining keur je niet goed maar plan je in.
+            'can_approve' => $e->status === EnrollmentStatus::Waitlist
+                || ($e->status === EnrollmentStatus::AwaitingApproval && ! $e->isPrivateRequest()),
+            'can_plan' => $e->canBePlanned(),
+            'location_id' => $e->product?->location_id,
+            'planned' => ($training = $e->isPrivateRequest() ? $e->plannedTraining() : null) === null ? null : [
+                'id' => $training->id,
+                'when' => $training->starts_at->translatedFormat('l j F').' · '.$training->starts_at->format('H:i').' – '.$training->ends_at->format('H:i'),
+            ],
             'can_decline' => $e->status->canTransitionTo(EnrollmentStatus::Declined),
-            'can_cancel' => $e->status->isSettled(),
+            // Een ingeplande privétraining moet je ook kunnen annuleren als er
+            // nog niet betaald is; anders blijft hij in de agenda staan.
+            'can_cancel' => $e->status->isSettled()
+                || ($e->isPrivateRequest() && in_array($e->status, [EnrollmentStatus::AwaitingPayment, EnrollmentStatus::PaymentFailed], strict: true)),
             // Uit de geladen rekeningen, niet per regel een query.
             'first_payment_id' => $e->order?->payments
                 ->filter(fn (Payment $p) => in_array($p->id, $openstaand, strict: true))
@@ -107,6 +127,14 @@ class EnrollmentController extends Controller
             'handled' => Inertia::merge($afgehandeld->map($vorm)->values()),
             // Het tabblad telt alles wat afgehandeld is, niet alleen wat er geladen is.
             'handledPage' => $afgehandeldPagina,
+            // Voor het inplannen van een aangevraagde privétraining.
+            'trainers' => User::ofCurrentSchool()
+                ->role([Role::Trainer->value, Role::Eigenaar->value])
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name]),
+            'locations' => Location::active()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Location $l) => ['id' => $l->id, 'name' => $l->name]),
             'formUrl' => route('enroll.show', $school),
         ]);
     }
@@ -126,6 +154,52 @@ class EnrollmentController extends Controller
             : "{$player->full_name} is ingeschreven. De ouder heeft bericht gekregen.";
 
         return back()->with('status', $melding);
+    }
+
+    /**
+     * Een aangevraagde privétraining in de agenda zetten, met wat er met de
+     * ouder is afgesproken. Dat is meteen de goedkeuring.
+     */
+    public function plan(Request $request, Enrollment $enrollment, PlanPrivateTraining $inplannen): RedirectResponse
+    {
+        $this->authorize('update', $enrollment);
+
+        $validated = $request->validate([
+            'date' => ['required', 'date', 'after_or_equal:today'],
+            'starts_at' => ['required', 'date_format:H:i'],
+            'ends_at' => ['required', 'date_format:H:i', 'after:starts_at'],
+            'user_id' => ['nullable', 'integer', new TrainerOfSchool],
+            'location_id' => [
+                'nullable', 'integer',
+                Rule::exists('locations', 'id')->where('school_id', app(Tenancy::class)->id()),
+            ],
+        ], [
+            'date.after_or_equal' => 'Kies een datum vanaf vandaag.',
+            'ends_at.after' => 'De eindtijd moet na de begintijd liggen.',
+        ], [
+            'date' => 'De datum',
+            'starts_at' => 'De begintijd',
+            'ends_at' => 'De eindtijd',
+            'user_id' => 'De trainer',
+            'location_id' => 'De locatie',
+        ]);
+
+        $dag = CarbonImmutable::parse($validated['date']);
+
+        try {
+            $training = $inplannen->handle(
+                $enrollment,
+                $request->user(),
+                $dag->setTimeFromTimeString($validated['starts_at']),
+                $dag->setTimeFromTimeString($validated['ends_at']),
+                isset($validated['user_id']) ? User::ofCurrentSchool()->find($validated['user_id']) : null,
+                isset($validated['location_id']) ? Location::find($validated['location_id']) : null,
+            );
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['enrollment' => $e->getMessage()]);
+        }
+
+        return back()->with('status', "De privétraining van {$enrollment->first_name} staat in de agenda op {$training->starts_at->translatedFormat('l j F')} om {$training->starts_at->format('H:i')}. De ouder heeft bericht gekregen.");
     }
 
     public function decline(Request $request, Enrollment $enrollment, DeclineEnrollment $afwijzen): RedirectResponse

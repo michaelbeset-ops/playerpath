@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import PlanPrivateTraining from '@/components/enrollments/PlanPrivateTraining.vue';
 import LoadMore from '@/components/LoadMore.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { type PageMeta } from '@/types/pagination';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Check, Copy, CreditCard, Inbox, Link2, LoaderCircle, Mail, Phone, X } from 'lucide-vue-next';
+import { CalendarCheck, CalendarPlus, Check, Copy, CreditCard, Inbox, Link2, LoaderCircle, Mail, Phone, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 /**
@@ -37,6 +38,10 @@ interface Inschrijving {
     can_approve: boolean;
     can_decline: boolean;
     can_cancel: boolean;
+    /** Privétraining op aanvraag: nog in te plannen, of al in de agenda. */
+    can_plan: boolean;
+    location_id: number | null;
+    planned: { id: number; when: string } | null;
     first_payment_id: number | null;
 }
 
@@ -48,6 +53,8 @@ const props = defineProps<{
     /** Afgehandeld komt per pagina; open staat er altijd helemaal. */
     handledPage: PageMeta;
     formUrl: string;
+    trainers: { id: number; name: string }[];
+    locations: { id: number; name: string }[];
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Inschrijvingen', href: '/enrollments' }];
@@ -112,6 +119,8 @@ const wijsAf = (i: Inschrijving) => {
     }
 };
 
+const planOpen = ref<number | null>(null);
+
 const annuleer = (i: Inschrijving) => {
     const reden = prompt(`De inschrijving van ${i.child_name} annuleren? Het restitutiebeleid van je school geldt. Reden (optioneel):`);
 
@@ -140,7 +149,6 @@ const detailLabels: Record<string, string> = { kledingmaat: 'Kledingmaat', nivea
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto w-full max-w-3xl p-4" data-tour="enrollments">
-
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-0">
                     <h1 class="text-2xl font-semibold tracking-tight">Inschrijvingen</h1>
@@ -241,13 +249,41 @@ const detailLabels: Record<string, string> = { kledingmaat: 'Kledingmaat', nivea
                         </template>
                     </dl>
 
+                    <Link
+                        v-if="i.planned"
+                        :href="'/trainings/' + i.planned.id"
+                        class="mt-2 flex min-h-11 items-center gap-2 rounded-lg bg-primary/10 px-3 text-sm font-medium text-primary"
+                    >
+                        <CalendarCheck class="size-4 shrink-0" />
+                        <span class="min-w-0 first-letter:uppercase">{{ i.planned.when }}</span>
+                    </Link>
+
                     <p v-if="i.note" class="mt-2 rounded-lg bg-secondary px-3 py-2 text-sm">{{ i.note }}</p>
 
                     <p class="mt-2 text-xs text-muted-foreground">
                         Ontvangen {{ i.received }}<template v-if="i.handled_at"> · afgehandeld op {{ i.handled_at }}</template>
                     </p>
 
-                    <div class="mt-3 flex flex-wrap gap-2">
+                    <PlanPrivateTraining
+                        v-if="i.can_plan && planOpen === i.id"
+                        class="mt-3"
+                        :enrollment="i"
+                        :trainers="trainers"
+                        :locations="locations"
+                        @close="planOpen = null"
+                    />
+
+                    <div v-else class="mt-3 flex flex-wrap gap-2">
+                        <button
+                            v-if="i.can_plan"
+                            type="button"
+                            :disabled="bezig !== null"
+                            class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                            @click="planOpen = i.id"
+                        >
+                            <CalendarPlus class="size-4" />
+                            Inplannen
+                        </button>
                         <button
                             v-if="i.can_approve"
                             type="button"

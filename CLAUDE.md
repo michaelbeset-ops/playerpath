@@ -2035,6 +2035,27 @@ reeks weken), en een ouder kiest daaruit in de shop.
   hoort in de historie; of er iets terugbetaald wordt is een gesprek tussen
   school en ouder, geen automatische boeking.
 
+#### Privétraining op aanvraag
+
+Niet elke school zet momenten klaar: vaak belt ze liever even. Een privétraining
+is daarom ook **aan te vragen zonder moment**, via de inschrijfpagina of de knop
+"Training aanvragen" in de shop. Voor elke school hetzelfde, geen instelling:
+momenten neerzetten mag, hoeft niet.
+
+- **Een aanvraag is een gewone inschrijving** (`Enrollment::isPrivateRequest()`),
+  geen eigen tabel. Speler, ouderaccount, toestemmingen en order bestonden al.
+- **Hij wacht altijd op de school**, ook bij automatisch goedkeuren, en vraagt
+  altijd een telefoonnummer. De voorkeur van de ouder staat in `note`.
+- **Inplannen is goedkeuren** (`Actions\Enrollments\PlanPrivateTraining`, knop bij
+  Inschrijvingen): datum, tijd, trainer en locatie, en daaruit ontstaan het
+  geboekte moment, de training en pas dan de rekening. De ouder krijgt één
+  bericht met alles erin (`PrivetrainingIngepland`).
+- **"Ingepland" wordt afgeleid** uit de training (`plannedTraining()`). Is die
+  verwijderd, afgezegd of teruggedraaid, dan is dezelfde aanvraag opnieuw in te
+  plannen, zonder tweede rekening. Zo'n uur komt nooit als vrij moment in de shop.
+- Annuleren haalt een training die nog moet komen uit de agenda, en het
+  restitutiebeleid rekent met de dag van de afspraak (`startsOn()`).
+
 **Een maandbedrag bij een blok stopt standaard op de einddatum**
 (`products.stops_at_end`). Een blok van zes weken dat na afloop blijft
 doorschrijven is precies waar een ouder boos over wordt; een school die

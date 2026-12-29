@@ -49,14 +49,14 @@ class ConfirmEnrollment
     ) {}
 
     /** De order open zetten (rekeningen maken), of meteen bevestigen als er niets te betalen valt. */
-    public function openOrConfirm(Enrollment $enrollment, ?Order $order): void
+    public function openOrConfirm(Enrollment $enrollment, ?Order $order, bool $notify = true): void
     {
         // Geen betalingen in het pakket: dan regelt de school het geld buiten
         // PlayerPath. Rekeningen maken zou de inschrijving laten wachten op
         // een betaling die niemand kan doen of afvinken (/payments bestaat
         // dan niet), dus is hij meteen rond.
         if (! Features::enabledFor($enrollment->school, Feature::Betalingen)) {
-            $this->confirm($enrollment);
+            $this->confirm($enrollment, $notify);
 
             return;
         }
@@ -68,7 +68,7 @@ class ConfirmEnrollment
                 $order->forceFill(['status' => OrderStatus::Paid, 'paid_at' => now()])->save();
             }
 
-            $this->confirm($enrollment);
+            $this->confirm($enrollment, $notify);
 
             return;
         }

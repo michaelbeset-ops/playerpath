@@ -24,7 +24,7 @@ class ApproveEnrollment
 {
     public function __construct(protected ConfirmEnrollment $bevestig, protected InviteFromWaitlist $uitnodigen) {}
 
-    public function handle(Enrollment $enrollment, User $eigenaar): Player
+    public function handle(Enrollment $enrollment, User $eigenaar, bool $notify = true): Player
     {
         if (! in_array($enrollment->status, [EnrollmentStatus::AwaitingApproval, EnrollmentStatus::Waitlist], strict: true)) {
             throw new RuntimeException('Deze inschrijving is al afgehandeld.');
@@ -48,14 +48,14 @@ class ApproveEnrollment
         ])->save();
 
         try {
-            $this->bevestig->openOrConfirm($enrollment, $enrollment->order);
+            $this->bevestig->openOrConfirm($enrollment, $enrollment->order, $notify);
         } catch (TransitionException $e) {
             throw new RuntimeException($e->getMessage(), previous: $e);
         }
 
         // Wacht op betaling: dan is het bericht "goedgekeurd, hier is je
         // betaallink". Bevestigd zonder bedrag heeft ConfirmEnrollment al gemeld.
-        if ($enrollment->refresh()->status === EnrollmentStatus::AwaitingPayment && $enrollment->guardian !== null) {
+        if ($notify && $enrollment->refresh()->status === EnrollmentStatus::AwaitingPayment && $enrollment->guardian !== null) {
             $rekening = $enrollment->order?->payments()->orderBy('due_on')->orderBy('id')->first();
             $enrollment->guardian->notify(new InschrijvingGoedgekeurd($enrollment->player, $rekening, false));
         }

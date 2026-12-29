@@ -31,6 +31,8 @@ interface Aanbod {
     type: string;
     type_key: string;
     is_trial: boolean;
+    /** Privétraining: een aanvraag, de school belt en plant hem in. */
+    is_request: boolean;
     image: string | null;
     amount: string;
     is_free: boolean;
@@ -90,7 +92,7 @@ const props = defineProps<{
         positions: Record<string, string>;
     };
     loginUrl: string;
-    submitted: { status: string; names: string; new_account: boolean; total: string | null; offline: boolean } | null;
+    submitted: { status: string; is_request: boolean; names: string; new_account: boolean; total: string | null; offline: boolean } | null;
 }>();
 
 const ingelogd = computed(() => props.config.guardian !== null);
@@ -141,7 +143,7 @@ const stappen = computed<Stap[]>(() => {
 
 const titels: Record<Stap, string> = {
     aanbod: 'Kies wat je wilt doen',
-    kinderen: 'Wie schrijf je in?',
+    kinderen: 'Voor wie?',
     jij: 'Jouw gegevens',
     toestemming: 'Toestemmingen',
     betalen: 'Betalen',
@@ -152,6 +154,7 @@ const stap = ref<Stap>(props.selected ? 'kinderen' : 'aanbod');
 const stapIndex = computed(() => stappen.value.indexOf(stap.value));
 
 const gekozen = computed(() => props.products.find((p) => p.id === form.children[0]?.product_id) ?? null);
+const isAanvraag = computed(() => gekozen.value?.is_request ?? false);
 const opWachtlijst = computed(() => gekozen.value?.is_full ?? false);
 
 const kies = (aanbod: Aanbod) => {
@@ -191,11 +194,14 @@ const kanVerder = computed(() => {
         case 'aanbod':
             return gekozen.value !== null;
         case 'kinderen':
-            return form.children.every(
-                (k) => k.player_id !== null || (k.first_name && k.last_name && k.date_of_birth && (!verplichtVeld('positie') || k.position)),
+            return (
+                form.children.every(
+                    (k) => k.player_id !== null || (k.first_name && k.last_name && k.date_of_birth && (!verplichtVeld('positie') || k.position)),
+                ) &&
+                (!isAanvraag.value || !ingelogd.value || !!form.guardian_phone)
             );
         case 'jij':
-            return !!(form.guardian_name && form.guardian_email && form.password.length >= 8);
+            return !!(form.guardian_name && form.guardian_email && form.password.length >= 8 && (!isAanvraag.value || form.guardian_phone));
         case 'toestemming':
             return props.config.consents.filter((c) => c.required).every((c) => form.consents.includes(c.key));
         case 'betalen':
@@ -319,6 +325,10 @@ const betaalregel = computed(() => {
         return 'Je betaalt pas als er een plek vrijkomt.';
     }
 
+    if (isAanvraag.value) {
+        return 'De school neemt contact met je op om een moment af te spreken. Je betaalt pas als de training is ingepland.';
+    }
+
     if (overzicht.value && overzicht.value.total_cents === 0) {
         return 'Er valt niets te betalen.';
     }
@@ -353,6 +363,8 @@ const stapVoorFout = (sleutel: string): Stap | null => {
     if (/^children(\.\d+)?\.product_id$/.test(sleutel)) return 'aanbod';
     if (/^children\.\d+\.payment_option_id$/.test(sleutel)) return 'betalen';
     if (sleutel.startsWith('children')) return 'kinderen';
+    // Bij een aanvraag staan de voorkeur en (ingelogd) het nummer bij het kind.
+    if (isAanvraag.value && (sleutel === 'note' || (sleutel === 'guardian_phone' && ingelogd.value))) return 'kinderen';
     if (sleutel.startsWith('guardian') || sleutel === 'password' || sleutel === 'relationship') return 'jij';
     if (sleutel.startsWith('consents')) return 'toestemming';
     if (['payment_method', 'code', 'note'].includes(sleutel)) return 'betalen';
@@ -419,6 +431,12 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                     <p class="mt-3 font-semibold">{{ submitted.names }} staat op de wachtlijst</p>
                     <p class="mt-1 text-sm text-muted-foreground">
                         Dit aanbod zit vol. Zodra er plek is hoor je het van de school, en je betaalt pas dan.
+                    </p>
+                </template>
+                <template v-else-if="submitted.is_request">
+                    <p class="mt-3 font-semibold">Je aanvraag voor {{ submitted.names }} is binnen</p>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                        De school neemt contact met je op om een moment af te spreken. Je betaalt pas als de training is ingepland.
                     </p>
                 </template>
                 <template v-else-if="submitted.status === 'awaiting_approval'">
@@ -548,6 +566,9 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                                 }}
                             </p>
 
+                            <p v-if="aanbod.is_request" class="mt-2 text-xs font-medium text-primary">
+                                Op aanvraag: de school belt je om samen een moment te kiezen
+                            </p>
                             <p v-if="aanbod.is_full" class="mt-2 text-xs font-medium text-warning">Vol · je kunt op de wachtlijst</p>
                             <p v-else-if="aanbod.spots_left !== null && aanbod.spots_left <= 3" class="mt-2 text-xs font-medium text-warning">
                                 Nog {{ aanbod.spots_left }} {{ aanbod.spots_left === 1 ? 'plek' : 'plekken' }}
@@ -673,6 +694,36 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                         </div>
                     </div>
 
+                    <!-- Privétraining: wanneer komt het uit, en waar is de ouder te bereiken. -->
+                    <div v-if="isAanvraag" class="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
+                        <div>
+                            <label for="voorkeur" class="block text-sm font-medium"
+                                >Wanneer komt het uit? <span class="text-muted-foreground">(optioneel)</span></label
+                            >
+                            <textarea
+                                id="voorkeur"
+                                v-model="form.note"
+                                rows="3"
+                                placeholder="Bijv. woensdagmiddag of zaterdagochtend, en waar je aan wilt werken"
+                                class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-base outline-none focus:border-primary"
+                            ></textarea>
+                            <p class="mt-1 text-xs text-muted-foreground">De school neemt contact met je op om samen een moment te kiezen.</p>
+                            <InputError :message="fout('note')" />
+                        </div>
+                        <div v-if="ingelogd">
+                            <label for="telefoon" class="block text-sm font-medium">Je telefoonnummer</label>
+                            <input
+                                id="telefoon"
+                                v-model="form.guardian_phone"
+                                type="tel"
+                                autocomplete="tel"
+                                inputmode="tel"
+                                :class="'mt-1 ' + invoer"
+                            />
+                            <InputError :message="fout('guardian_phone')" />
+                        </div>
+                    </div>
+
                     <button
                         type="button"
                         class="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm font-medium transition hover:border-primary"
@@ -725,7 +776,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                         </div>
                         <div>
                             <label for="guardian_phone" class="block text-sm font-medium"
-                                >Telefoon <span class="text-muted-foreground">(optioneel)</span></label
+                                >Telefoon <span v-if="!isAanvraag" class="text-muted-foreground">(optioneel)</span></label
                             >
                             <input
                                 id="guardian_phone"
@@ -834,7 +885,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                         <InputError :message="fout('code')" />
                     </div>
 
-                    <div>
+                    <div v-if="!isAanvraag">
                         <label for="note" class="block text-sm font-medium"
                             >Opmerking voor de school <span class="text-muted-foreground">(optioneel)</span></label
                         >
@@ -940,7 +991,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                 >
                     <LoaderCircle v-if="form.processing" class="size-4 animate-spin" />
                     <Check v-else class="size-4" />
-                    {{ opWachtlijst ? 'Op de wachtlijst' : 'Bevestigen' }}
+                    {{ opWachtlijst ? 'Op de wachtlijst' : isAanvraag ? 'Aanvragen' : 'Bevestigen' }}
                 </button>
             </div>
         </div>

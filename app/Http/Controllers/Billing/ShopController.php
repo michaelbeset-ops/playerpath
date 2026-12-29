@@ -6,12 +6,14 @@ use App\Actions\Offerings\BookSlot;
 use App\Actions\Offerings\JoinOffering;
 use App\Actions\Payments\StartCheckout;
 use App\Actions\Products\SellProduct;
+use App\Enums\Feature;
 use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Product;
 use App\Models\Slot;
+use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
 use Illuminate\Http\RedirectResponse;
@@ -131,6 +133,8 @@ class ShopController extends Controller
                 ->get()
                 ->map(fn (Player $speler) => ['id' => $speler->id, 'name' => $speler->full_name]),
             'connected' => $this->gateway->isConnected(),
+            // Een privétraining kun je ook aanvragen zonder moment te kiezen.
+            'canRequest' => Features::enabledFor($school, Feature::Inschrijvingen),
         ]);
     }
 

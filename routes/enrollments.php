@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('enrollments', [EnrollmentController::class, 'index'])->middleware('feature:inschrijvingen')->name('enrollments.index');
     Route::post('enrollments/{enrollment}/approve', [EnrollmentController::class, 'approve'])->name('enrollments.approve');
+    Route::post('enrollments/{enrollment}/inplannen', [EnrollmentController::class, 'plan'])->middleware('feature:inschrijvingen')->name('enrollments.plan');
     Route::post('enrollments/{enrollment}/decline', [EnrollmentController::class, 'decline'])->name('enrollments.decline');
     Route::get('enrollments/{enrollment}/betaallink', [EnrollmentController::class, 'paymentLink'])->name('enrollments.payment-link');
     Route::post('enrollments/{enrollment}/annuleren', [EnrollmentController::class, 'cancel'])->name('enrollments.cancel');
