@@ -398,7 +398,7 @@ class InzetkaartTest extends TestCase
             ->get('/exports')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->count('exports', 6)
+                ->count('exports', 7)
                 ->where('exports.3.key', 'inzet')
                 ->where('exports.4.key', 'cursusvoortgang')
             );

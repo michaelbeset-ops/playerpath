@@ -173,8 +173,8 @@ class CalculatePlayerCard
 
         return array_map(fn (ReportCategory $category) => [
             'category' => $category->value,
-            'label' => $category->label(),
-            'hint' => $category->hint(),
+            'label' => $category->label($player->school),
+            'hint' => $category->hint($player->school),
             'rating' => self::afronden($ratings[$category->value] ?? null),
         ], $player->position->categories());
     }

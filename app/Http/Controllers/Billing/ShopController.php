@@ -13,9 +13,11 @@ use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Product;
 use App\Models\Slot;
+use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -72,8 +74,14 @@ class ShopController extends Controller
             ->filter(fn (Product $product) => $product->type === ProductType::Privetraining)
             ->modelKeys();
 
-        $momenten = $privetrainingen === [] ? collect() : Slot::query()
+        $instellingen = EnrollmentSettings::for($school);
+        // Plant de school zelf in, dan is er niets te boeken; alleen aan te vragen.
+        $zelfBoeken = $instellingen->privateLessons('self_booking');
+        $totEnMet = $this->totEnMet($instellingen, $spelerIds);
+
+        $momenten = $privetrainingen === [] || ! $zelfBoeken ? collect() : Slot::query()
             ->bookable()
+            ->when($totEnMet, fn ($q) => $q->whereDate('starts_at', '<=', $totEnMet->toDateString()))
             ->whereIn('product_id', $privetrainingen)
             ->with('trainer')
             ->get()
@@ -218,6 +226,16 @@ class ShopController extends Controller
         return Inertia::location($checkout);
     }
 
+    /**
+     * Hoe ver deze ouder vooruit kan kijken; een vaste klant verder dan een nieuwe.
+     *
+     * @param  list<int>  $spelerIds
+     */
+    protected function totEnMet(EnrollmentSettings $instellingen, array $spelerIds): ?CarbonImmutable
+    {
+        return $instellingen->privateLessonsUntil(Player::whereIn('id', $spelerIds)->where('is_regular', true)->exists());
+    }
+
     protected function periode(Product $product): ?string
     {
         if ($product->starts_on === null) {
@@ -260,6 +278,14 @@ class ShopController extends Controller
     {
         $slot = Slot::whereKey($slotId)->where('product_id', $product->id)->firstOrFail();
 
+        // Dezelfde grenzen als in de lijst; een oud tabblad mag er niet langs.
+        $instellingen = EnrollmentSettings::for($speler->school);
+        $totEnMet = $this->totEnMet($instellingen, request()->user()->visiblePlayerIds());
+
+        if (! $instellingen->privateLessons('self_booking') || ($totEnMet !== null && $slot->starts_at->gt($totEnMet->endOfDay()))) {
+            return back()->withErrors(['slot_id' => 'Dit moment kun je niet zelf boeken. Vraag de training aan, dan neemt de school contact op.']);
+        }
+
         try {
             $slot = $this->boeking->handle($slot, $speler);
         } catch (Throwable $e) {
@@ -269,6 +295,13 @@ class ShopController extends Controller
         }
 
         $betaling = $slot->purchase?->payments()->first();
+
+        if ($betaling?->pay_after) {
+            return redirect()->route('trainings.index')->with(
+                'status',
+                "{$product->name} staat ingepland op {$slot->starts_at->translatedFormat('l j F')} om {$slot->starts_at->format('H:i')}. Je betaalt na de training.",
+            );
+        }
 
         if ($betaling === null) {
             return redirect()->route('billing.index')->with(

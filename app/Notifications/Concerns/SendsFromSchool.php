@@ -50,6 +50,18 @@ trait SendsFromSchool
         return MailBrand::apply(new MailMessage, $this->schoolFor($notifiable));
     }
 
+    /**
+     * Voor een klant zonder account: geen knop naar een pagina waar hij niet
+     * in kan, maar het aanbod om er een te maken. Kiezen gaat via de gewone
+     * weg voor een nieuw wachtwoord; wat er al staat hangt er dan meteen aan.
+     */
+    protected function accountAanbod(MailMessage $bericht): MailMessage
+    {
+        return $bericht
+            ->line('Wil je je trainingen en betalingen online terugzien? Dan kun je gratis een account maken. Het hoeft niet.')
+            ->action('Account maken', route('password.request'));
+    }
+
     protected function schoolFor(object $notifiable): ?School
     {
         return $notifiable->school ?? null;

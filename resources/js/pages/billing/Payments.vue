@@ -7,13 +7,19 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { type PageMeta } from '@/types/pagination';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { AlertTriangle, Clock, Euro, Search, SlidersHorizontal, Wallet } from 'lucide-vue-next';
+import { AlertTriangle, Clock, Euro, FileText, Search, Send, SlidersHorizontal, Wallet } from 'lucide-vue-next';
 import { computed, reactive, ref, watch } from 'vue';
 
 interface Betaling {
     id: number;
     player: string | null;
     player_id: number;
+    /** Wie betaalt; naast voor wie het is. */
+    customer: string | null;
+    invoice: { id: number; number: string } | null;
+    can_invoice: boolean;
+    /** Privétraining die achteraf betaald wordt en nog moet komen. */
+    awaits_training: boolean;
     amount: string;
     vat_rate: number;
     status: string;
@@ -150,6 +156,11 @@ const zetStatus = (betaling: Betaling, status: string, keuze: HTMLSelectElement)
  * Hoe het geld binnenkwam. Bij contant en overboeking is dit de enige plek
  * waar dat wordt vastgelegd: dat geld loopt buiten het systeem om.
  */
+// Zelfde aanpak als bij de status: de lijst wordt per pagina samengevoegd.
+const actie = (adres: string) => router.post(adres, {}, { preserveScroll: true, preserveState: false });
+const actieKlasse =
+    'inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium transition hover:border-primary';
+
 const zetMethode = (betaling: Betaling, method: string) =>
     router.patch('/payments/' + betaling.id, { status: betaling.status, method }, { preserveScroll: true, preserveState: false });
 </script>
@@ -285,14 +296,22 @@ const zetMethode = (betaling: Betaling, method: string) =>
                                 <div class="min-w-0 flex-1">
                                     <p class="font-medium">{{ betaling.player ?? 'Onbekende speler' }}</p>
                                     <p class="text-xs leading-snug text-muted-foreground">
-                                        {{ betaling.description }}<span v-if="betaling.method"> &middot; {{ betaling.method }}</span>
+                                        <template v-if="betaling.customer && betaling.customer !== betaling.player"
+                                            >{{ betaling.customer }} &middot;
+                                        </template>
+                                        {{ betaling.description
+                                        }}<span v-if="betaling.invoice" class="tabular"> &middot; {{ betaling.invoice.number }}</span
+                                        ><span v-if="betaling.method"> &middot; {{ betaling.method }}</span>
                                     </p>
 
                                     <!-- Smal past het bedrag niet naast de naam zonder die
                                          af te knijpen; daar staat het eronder. -->
                                     <p class="tabular mt-1.5 flex flex-wrap items-center gap-2 sm:hidden">
                                         <span class="font-semibold">{{ betaling.amount }}</span>
-                                        <span class="rounded-lg px-2 py-0.5 text-xs font-medium" :class="kleurVoor(betaling.status)">
+                                        <span
+                                            class="rounded-lg px-2 py-0.5 text-xs font-medium"
+                                            :class="betaling.awaits_training ? 'bg-muted text-muted-foreground' : kleurVoor(betaling.status)"
+                                        >
                                             {{ betaling.status_label }}<span v-if="betaling.is_overdue"> &middot; te laat</span>
                                         </span>
                                     </p>
@@ -305,7 +324,10 @@ const zetMethode = (betaling: Betaling, method: string) =>
                                     </span>
                                 </p>
 
-                                <span class="hidden shrink-0 rounded-lg px-2 py-1 text-xs font-medium sm:inline" :class="kleurVoor(betaling.status)">
+                                <span
+                                    class="hidden shrink-0 rounded-lg px-2 py-1 text-xs font-medium sm:inline"
+                                    :class="betaling.awaits_training ? 'bg-muted text-muted-foreground' : kleurVoor(betaling.status)"
+                                >
                                     {{ betaling.status_label }}
                                     <span v-if="betaling.is_overdue"> &middot; te laat</span>
                                 </span>
@@ -357,13 +379,45 @@ const zetMethode = (betaling: Betaling, method: string) =>
                                         <option v-for="(label, waarde) in methods" :key="waarde" :value="waarde">{{ label }}</option>
                                     </select>
                                 </label>
+
+                                <div class="flex flex-wrap gap-2 sm:col-span-2">
+                                    <button
+                                        v-if="betaling.awaits_training"
+                                        type="button"
+                                        :class="actieKlasse"
+                                        @click="actie('/payments/' + betaling.id + '/betaalverzoek')"
+                                    >
+                                        <Send class="size-4" />
+                                        Betaalverzoek nu sturen
+                                    </button>
+                                    <a v-if="betaling.invoice" :href="'/facturen/' + betaling.invoice.id" :class="actieKlasse">
+                                        <FileText class="size-4" />
+                                        Factuur {{ betaling.invoice.number }}
+                                    </a>
+                                    <button
+                                        v-else-if="betaling.can_invoice"
+                                        type="button"
+                                        :class="actieKlasse"
+                                        @click="actie('/payments/' + betaling.id + '/factuur')"
+                                    >
+                                        <FileText class="size-4" />
+                                        Factuur maken
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </section>
             </div>
 
-            <LoadMore v-if="payments.length" prop="payments" meta-prop="paymentsPage" :meta="paymentsPage" noun="rekeningen" label="Meer rekeningen laden" />
+            <LoadMore
+                v-if="payments.length"
+                prop="payments"
+                meta-prop="paymentsPage"
+                :meta="paymentsPage"
+                noun="rekeningen"
+                label="Meer rekeningen laden"
+            />
 
             <div v-else class="mt-4 rounded-2xl border border-dashed border-border bg-card/50 p-10 text-center">
                 <p class="font-medium">Niets gevonden</p>

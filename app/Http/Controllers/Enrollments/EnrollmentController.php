@@ -6,6 +6,7 @@ use App\Actions\Enrollments\ApproveEnrollment;
 use App\Actions\Enrollments\CancelEnrollment;
 use App\Actions\Enrollments\DeclineEnrollment;
 use App\Actions\Enrollments\PlanPrivateTraining;
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Enums\EnrollmentStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -22,6 +23,7 @@ use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -72,6 +74,8 @@ class EnrollmentController extends Controller
             ->pluck('id')
             ->all();
 
+        $achteraf = PrivateLessonBilling::paysAfter($request->user()->school);
+
         $vorm = fn (Enrollment $e) => [
             'id' => $e->id,
             'child_name' => $e->child_name,
@@ -89,7 +93,16 @@ class EnrollmentController extends Controller
             'waitlist' => $e->status === EnrollmentStatus::Waitlist,
             'payment_method' => $e->payment_method?->label(),
             'note' => $e->note,
-            'details' => $e->details,
+            // De voorkeursdagen staan er apart bij, als dagen in plaats van losse sleutels.
+            'details' => Arr::except($e->details ?? [], ['preferred_dates', 'preferred_dayparts']) ?: null,
+            'preferred' => $e->preferredDates() === [] ? null : [
+                'dates' => array_map(fn (CarbonImmutable $dag) => [
+                    'value' => $dag->toDateString(),
+                    'label' => $dag->translatedFormat('D j M'),
+                    'past' => $dag->isBefore(today()),
+                ], $e->preferredDates()),
+                'dayparts' => $e->preferredDayparts(),
+            ],
             'status' => $e->status->value,
             'status_label' => $e->status === EnrollmentStatus::AwaitingApproval && $e->isPrivateRequest()
                 ? 'Nog inplannen'
@@ -102,6 +115,12 @@ class EnrollmentController extends Controller
                 || ($e->status === EnrollmentStatus::AwaitingApproval && ! $e->isPrivateRequest()),
             'can_plan' => $e->canBePlanned(),
             'location_id' => $e->product?->location_id,
+            'proposal' => $e->proposal === null || ! $e->canBePlanned() ? null : [
+                'when' => CarbonImmutable::parse($e->proposal['starts_at'])->translatedFormat('l j F \o\m H:i'),
+                'status' => $e->proposal['status'],
+                'reply' => $e->proposal['reply'],
+            ],
+            'pay_after' => $achteraf,
             'planned' => ($training = $e->isPrivateRequest() ? $e->plannedTraining() : null) === null ? null : [
                 'id' => $training->id,
                 'when' => $training->starts_at->translatedFormat('l j F').' · '.$training->starts_at->format('H:i').' – '.$training->ends_at->format('H:i'),

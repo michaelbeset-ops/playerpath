@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\User;
+use App\Support\Invoices\InvoiceBook;
 use App\Support\Money\Money;
 use Carbon\CarbonImmutable;
 use Mollie\Api\MollieApiClient;
@@ -51,7 +52,7 @@ class MollieGateway implements PaymentGateway
                 'currency' => 'EUR',
                 'value' => self::toAmount($payment->amount_cents),
             ],
-            'description' => $payment->description,
+            'description' => $this->omschrijving($payment),
             'redirectUrl' => $returnUrl,
             'webhookUrl' => $webhookUrl,
             // Onze eigen id meesturen, zodat een betaling ook terug te vinden
@@ -69,6 +70,18 @@ class MollieGateway implements PaymentGateway
         ], fn ($waarde) => $waarde !== null));
 
         return $this->toRemote($mollie);
+    }
+
+    /**
+     * Wat er op het afschrift staat. Met het factuurnummer erbij, zodat een
+     * boekhouder het bedrag aan een klant kan koppelen; de naam van de klant
+     * zelf gaat niet mee naar de betaalprovider.
+     */
+    protected function omschrijving(Payment $payment): string
+    {
+        $factuur = app(InvoiceBook::class)->current($payment);
+
+        return $factuur === null ? $payment->description : mb_substr("{$factuur->number} - {$payment->description}", 0, 255);
     }
 
     public function ensureCustomer(Player $player): string
@@ -126,7 +139,7 @@ class MollieGateway implements PaymentGateway
                 'currency' => 'EUR',
                 'value' => self::toAmount($payment->amount_cents),
             ],
-            'description' => $payment->description,
+            'description' => $this->omschrijving($payment),
             'webhookUrl' => $webhookUrl,
             'customerId' => $customerReference,
             // Geen redirectUrl: er zit geen mens aan de andere kant.

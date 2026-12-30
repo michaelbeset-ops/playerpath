@@ -18,6 +18,7 @@ use App\Support\Dashboard\SetupChecklist;
 use App\Support\Dashboard\Signal;
 use App\Support\Dashboard\TrainerDashboard;
 use App\Support\Dashboard\WidgetRegistry;
+use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Features\Features;
 use App\Support\Goals\GoalProgress;
 use App\Support\Money\Money;
@@ -260,6 +261,8 @@ class DashboardController extends Controller
             'upcoming' => $this->family->upcomingTrainings($user, $spelerIds),
             'offerings' => $this->family->openOfferings($user),
             'messages' => $this->family->messages($user),
+            // De belknop, als de school die aanzette.
+            'callPhone' => EnrollmentSettings::for($user->school)->privateLessons('show_phone') ? $user->school->contact_phone : null,
         ]);
     }
 }

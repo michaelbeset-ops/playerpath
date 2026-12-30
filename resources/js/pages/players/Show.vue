@@ -13,7 +13,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { kleurVan, useGrading } from '@/lib/grade';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Award, Check, ClipboardList, FileDown, IdCard, Pencil, Plus, Target, Trash2, UserPlus, X } from 'lucide-vue-next';
+import { Award, CalendarPlus, Check, ClipboardList, FileDown, IdCard, Pencil, Plus, Star, Target, Trash2, UserPlus, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 interface Categorie {
@@ -34,6 +34,7 @@ const props = defineProps<{
         age: number | null;
         position: string;
         is_active: boolean;
+        is_regular: boolean;
         overall_rating: number | null;
         rated_at: string | null;
     };
@@ -76,7 +77,13 @@ const props = defineProps<{
     /** De speler zelf: eigen account, alleen de kind-link, of nog niets. */
     account: { email: string | null; kind: boolean } | null;
     playerInvitations: Uitnodiging[];
+    /** Verkoopt de school privétraining, en ben je de eigenaar? */
+    privateLessons: boolean;
 }>();
+
+// Een vaste klant kan verder vooruit plannen dan een nieuwe.
+const zetVast = () =>
+    router.patch('/players/' + props.player.id + '/vaste-klant', { is_regular: !props.player.is_regular }, { preserveScroll: true });
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Klanten', href: '/clients' },
@@ -204,6 +211,9 @@ const streefScore = computed<number | null>({
                     <div class="min-w-0">
                         <h1 class="flex items-center gap-2 text-2xl font-semibold tracking-tight">
                             {{ player.name }}
+                            <span v-if="player.is_regular" class="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                                vaste klant
+                            </span>
                             <span v-if="!player.is_active" class="rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
                                 niet actief
                             </span>
@@ -232,6 +242,26 @@ const streefScore = computed<number | null>({
                         <ClipboardList class="size-4" />
                         Rapport invullen
                     </Link>
+
+                    <template v-if="privateLessons">
+                        <Link
+                            v-if="player.is_active"
+                            :href="'/privetraining/inplannen?speler=' + player.id"
+                            class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium shadow-sm transition hover:border-primary"
+                        >
+                            <CalendarPlus class="size-4" />
+                            Privétraining inplannen
+                        </Link>
+                        <button
+                            type="button"
+                            :aria-pressed="player.is_regular"
+                            class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium shadow-sm transition hover:border-primary"
+                            @click="zetVast"
+                        >
+                            <Star class="size-4" :class="player.is_regular ? 'text-primary' : ''" />
+                            {{ player.is_regular ? 'Geen vaste klant meer' : 'Maak vaste klant' }}
+                        </button>
+                    </template>
 
                     <Link
                         v-if="can.manage"

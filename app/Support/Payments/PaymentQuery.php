@@ -43,7 +43,7 @@ class PaymentQuery
      */
     public function build(array $filters): Builder
     {
-        $query = Payment::query()->with(['player', 'purchase']);
+        $query = Payment::query()->with(['player.guardians', 'purchase', 'order.user', 'invoices.credit']);
 
         $this->periode($query, $filters['period'], $filters['tab']);
         $this->tabblad($query, $filters['tab']);
@@ -116,9 +116,10 @@ class PaymentQuery
     {
         match ($tab) {
             'paid' => $query->where('status', PaymentStatus::Paid->value),
-            'open' => $query->where('status', PaymentStatus::Open->value),
+            // Betalen na de training en die is nog niet geweest: dat komt nog (planned).
+            'open' => $query->requested()->where('status', PaymentStatus::Open->value),
             // Contant bij de training is geen achterstand; zie Payment::isCashAtTraining().
-            'overdue' => $query->where('status', PaymentStatus::Open->value)
+            'overdue' => $query->requested()->where('status', PaymentStatus::Open->value)
                 ->whereDate('due_on', '<', now()->toDateString())
                 ->whereNot(fn (Builder $q) => $q->whereNotNull('training_enrollment_id')->where('method', 'cash')),
             'planned' => $query->where('status', PaymentStatus::Open->value)

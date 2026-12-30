@@ -42,9 +42,12 @@ class NieuweMededeling extends Notification implements ShouldQueue
             $bericht->line($alinea);
         }
 
-        return $bericht
-            ->action('Openen in de app', route('notifications.index'))
-            ->salutation($this->schoolSalutation($notifiable));
+        // Een klant zonder account kan de app niet openen; de tekst staat hierboven.
+        if (! ($notifiable->is_guest ?? false)) {
+            $bericht->action('Openen in de app', route('notifications.index'));
+        }
+
+        return $bericht->salutation($this->schoolSalutation($notifiable));
     }
 
     /** @return array<string, mixed> */

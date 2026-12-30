@@ -4,6 +4,7 @@ namespace App\Actions\Enrollments;
 
 use App\Actions\Offerings\JoinOffering;
 use App\Actions\Payments\GeneratePayments;
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Actions\Products\SellProduct;
 use App\Enums\EnrollmentStatus;
 use App\Enums\Feature;
@@ -46,6 +47,7 @@ class ConfirmEnrollment
         protected JoinOffering $deelname,
         protected SellProduct $verkoop,
         protected GeneratePayments $facturen,
+        protected PrivateLessonBilling $naDeTraining,
     ) {}
 
     /** De order open zetten (rekeningen maken), of meteen bevestigen als er niets te betalen valt. */
@@ -76,6 +78,13 @@ class ConfirmEnrollment
         if ($order->status === OrderStatus::Concept) {
             $this->maakRekeningen($order);
             $order->forceFill(['status' => OrderStatus::Open])->save();
+        }
+
+        // Privétraining die je na afloop betaalt: daar wacht de afspraak niet op.
+        if ($order->payments()->outstanding()->where('pay_after', true)->exists()) {
+            $this->confirm($enrollment, $notify);
+
+            return;
         }
 
         $enrollment->transitionTo(EnrollmentStatus::AwaitingPayment);
@@ -139,6 +148,8 @@ class ConfirmEnrollment
             ? $aanbodregels->first()->description
             : 'Inschrijving '.$inschrijvingen->pluck('first_name')->join(' en ');
 
+        $achteraf = PrivateLessonBilling::defersOrder($order);
+
         foreach ($perTarief as $tarief => $totaal) {
             if ($totaal <= 0) {
                 continue;
@@ -149,7 +160,7 @@ class ConfirmEnrollment
             foreach (SplitAmount::into($totaal, $nog) as $index => $centen) {
                 $nummer = $vanaf + $index + 1;
 
-                Payment::create([
+                $rekening = Payment::create([
                     'player_id' => $eerste?->player_id,
                     'order_id' => $order->id,
                     'amount_cents' => $centen,
@@ -161,6 +172,10 @@ class ConfirmEnrollment
                     'installment_number' => $termijnen > 1 ? $nummer : null,
                     'installment_total' => $termijnen > 1 ? $termijnen : null,
                 ]);
+
+                if ($achteraf) {
+                    $this->naDeTraining->defer($rekening, $rekening->privateTrainings()->last()->starts_at ?? now());
+                }
             }
         }
     }

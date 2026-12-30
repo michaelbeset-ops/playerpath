@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Players;
 
 use App\Enums\Feature;
 use App\Enums\PlayerPosition;
+use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Players\PlayerRequest;
@@ -93,6 +94,7 @@ class PlayerController extends Controller
                 'age' => $player->age,
                 'position' => $player->position->label(),
                 'is_active' => $player->is_active,
+                'is_regular' => $player->is_regular,
                 'overall_rating' => $player->overall_rating,
                 'rated_at' => $player->rated_at?->format('d-m-Y'),
             ],
@@ -142,6 +144,8 @@ class PlayerController extends Controller
                     'sent_count' => $rij->sent_count,
                 ])
                 ->values(),
+            // Privétraining inplannen en "vaste klant": alleen als de school dat verkoopt.
+            'privateLessons' => $betalingen && $beheer && Product::where('type', ProductType::Privetraining->value)->where('is_active', true)->exists(),
             'invitationDays' => (int) ($player->school->invitation_valid_days ?: 14),
             'reports' => $player->reports()
                 ->newestFirst()

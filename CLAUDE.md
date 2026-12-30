@@ -2045,7 +2045,12 @@ momenten neerzetten mag, hoeft niet.
 - **Een aanvraag is een gewone inschrijving** (`Enrollment::isPrivateRequest()`),
   geen eigen tabel. Speler, ouderaccount, toestemmingen en order bestonden al.
 - **Hij wacht altijd op de school**, ook bij automatisch goedkeuren, en vraagt
-  altijd een telefoonnummer. De voorkeur van de ouder staat in `note`.
+  altijd een telefoonnummer.
+- **De ouder tikt in een agenda aan welke dagen uitkomen** (`DayPicker`), met
+  optioneel een dagdeel. Ze staan in `enrollments.details` (`preferred_dates`,
+  `preferred_dayparts`); bij het inplannen zijn het knoppen die de datum invullen.
+- **Een aanvraag vraagt geen toestemmingen**, want er is nog niets afgesproken.
+  Daarom vraagt en bewaart hij ook geen medische bijzonderheden.
 - **Inplannen is goedkeuren** (`Actions\Enrollments\PlanPrivateTraining`, knop bij
   Inschrijvingen): datum, tijd, trainer en locatie, en daaruit ontstaan het
   geboekte moment, de training en pas dan de rekening. De ouder krijgt één
@@ -2055,6 +2060,43 @@ momenten neerzetten mag, hoeft niet.
   plannen, zonder tweede rekening. Zo'n uur komt nooit als vrij moment in de shop.
 - Annuleren haalt een training die nog moet komen uit de agenda, en het
   restitutiebeleid rekent met de dag van de afspraak (`startsOn()`).
+
+#### Een school die vooral privétraining geeft
+
+Instellingen per school (`EnrollmentSettings::privateLessons()`, scherm
+`/instellingen/privetraining`), standaard zoals het altijd werkte. De knop "Vul
+dit voor mij in" zet ze in één keer goed voor een privétrainer.
+
+- **Zelf inplannen** (`/privetraining/inplannen`, `PlanPrivateLessons`): klant
+  kiezen of ter plekke aanmaken, eventueel een reeks weken. Elke week is een los
+  moment met een eigen training en rekening; er gaat één bericht uit. Overlap
+  wordt gemeld (`AgendaCheck`), niet geblokkeerd: de school beslist.
+- **Betalen na de training** (`pay_after`, `PrivateLessonBilling`): de rekening
+  bestaat meteen, maar de klant ziet hem pas als `payments:request` erom vraagt
+  (elke tien minuten, `requested_at`). Tot die tijd volgt hij de agenda:
+  verzetten schuift de vervaldag, afzeggen laat hem vervallen. **Elke lijst of
+  som met openstaande rekeningen gebruikt `Payment::requested()`**, anders staat
+  er een achterstand die er niet is.
+- **Een voorstel is geen afspraak** (`ProposePrivateTraining`,
+  `enrollments.proposal`): de klant antwoordt via een ondertekende link zonder
+  inlog. Pas bij een ja komt de training in de agenda, en alleen als het moment
+  dan nog vrij is. Een nieuw voorstel maakt de vorige link dood.
+- **Zonder account** (`users.is_guest`): een klant met een wachtwoord dat niemand
+  kent. Kiest hij later een wachtwoord, dan is het een gewoon account. Een adres
+  met een echt account vraagt altijd om inloggen.
+- **Vaste klant** (`players.is_regular`): mag verder vooruit kiezen dan een
+  nieuwe. De grens geldt voor wat de klant zelf kiest, nooit voor de school.
+
+#### Facturen
+
+`Support\Invoices\InvoiceBook` is de enige plek die facturen opmaakt. Standaard
+uit; de school vult eerst haar gegevens in (`/facturen/instellingen`).
+
+- **Doorlopend genummerd per jaar, nooit verwijderen of wijzigen.** Terugdraaien
+  is een creditfactuur. Klant, verkoper en bedrag zijn overgenomen op het moment
+  van opmaken.
+- **Eén geldige factuur per rekening**, opgemaakt bij het betaalverzoek of zodra
+  er betaald is (`Payment::booted`).
 
 **Een maandbedrag bij een blok stopt standaard op de einddatum**
 (`products.stops_at_end`). Een blok van zes weken dat na afloop blijft
@@ -2707,6 +2749,36 @@ Wat daaruit volgt en wat je niet moet omdraaien:
 - **De prijs is er om te tonen, niet om te factureren.** PlayerPath stuurt
   zichzelf geen rekeningen; de omzet op het platformoverzicht is basis plus
   uitbreidingen van de actieve scholen.
+
+### Een school op maat maken
+
+`/beheer/scholen/{id}/op-maat` (`TailorSchoolController`, `platform/schools/
+Tailor.vue`) richt een hele school in op één scherm. Bij een nieuwe school kies
+je het type al op het aanmaakformulier.
+
+- **`Support\Schools\SchoolTailoring` is de enige lijst met vragen.** Scherm,
+  controle, samenvatting op de schoolpagina en logboek volgen eruit. Een vraag
+  erbij is een regel in `questions()`, `values()` en `apply()`; de Vue-kant
+  hoeft niets te weten. Achter "Meer instellingen" staat wat je zelden wijzigt.
+- **Er wordt niets eigens opgeslagen.** Elk antwoord gaat naar de instelling die
+  de school zelf ook heeft. Nooit een tweede plek met hetzelfde.
+- **Een type (`App\Enums\SchoolType`) is een ingevuld formulier, geen aparte
+  versie.** Nergens `if ($type === ...)`. Elk type beantwoordt dezelfde vragen,
+  zodat wisselen geen restje achterlaat, en zegt niets over de spelerskaart: die
+  is betaald en kiest de school.
+- **Alleen wat je wijzigt en ziet wordt verstuurd.** Wat de eigenaar intussen
+  zelf aanpaste blijft staan. Onderaan staat van → naar vóór het opslaan.
+- **De kaart en de uitbreiding Spelerskaarten gaan samen** aan en uit, zodat de
+  prijs klopt met wat de school heeft.
+- De wizard zegt bij een ingerichte school "dit hebben wij al ingevuld"
+  (`prepared`); de eigenaar loopt hem wel zelf door.
+
+**Eigen namen voor rapportonderdelen** (`Support\Rating\CategoryNames`,
+`rating_settings['category_names']`): de zes plekken per positie liggen vast,
+alleen de naam is van de school, hooguit zestien tekens. `ReportCategory::label()`
+geeft hem vanzelf; geef de school mee waar er geen actieve is, zoals op de
+openbare kaart. Een andere naam verandert geen cijfers, dus het is een andere
+naam voor hetzelfde en geen nieuw onderdeel.
 
 ### Logboek
 

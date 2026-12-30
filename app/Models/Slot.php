@@ -75,6 +75,12 @@ class Slot extends Model
         return $this->belongsTo(Player::class);
     }
 
+    /** De aankoop met de rekening, als het moment niet uit een aanvraag kwam. */
+    public function purchase(): BelongsTo
+    {
+        return $this->belongsTo(Purchase::class);
+    }
+
     public function training(): HasOne
     {
         return $this->hasOne(Training::class);

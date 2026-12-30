@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Billing\CheckoutController;
 use App\Http\Controllers\Billing\DemoCheckoutController;
+use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Billing\MyBillingController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Billing\ProductController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Billing\WebhookController;
 use App\Http\Controllers\Media\ProductImageController;
 use App\Http\Controllers\Offerings\ParticipantController;
 use App\Http\Controllers\Offerings\SlotController;
+use App\Http\Controllers\PrivateLessons\PrivateLessonController;
 use Illuminate\Support\Facades\Route;
 
 // De hele financiële kant hangt aan één feature: staat betalingen uit, dan
@@ -58,6 +60,18 @@ Route::middleware(['auth', 'verified', 'feature:betalingen'])->group(function ()
     Route::patch('payments/{payment}', [PaymentController::class, 'update'])->name('payments.update');
 
     // Voor ouder en speler: het eigen abonnement.
+    // Facturen. De instellingen staan vóór {invoice}, anders leest de router dat als id.
+    Route::get('facturen', [InvoiceController::class, 'index'])->name('invoices.index');
+    Route::get('facturen/instellingen', [InvoiceController::class, 'settings'])->name('invoices.settings');
+    Route::post('facturen/instellingen', [InvoiceController::class, 'saveSettings'])->name('invoices.settings.save');
+    Route::get('facturen/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
+    Route::post('payments/{payment}/factuur', [InvoiceController::class, 'store'])->name('invoices.store');
+    Route::post('payments/{payment}/betaalverzoek', [InvoiceController::class, 'request'])->name('payments.request');
+
+    // De eigenaar zet zelf een privétraining in de agenda, met een klant erbij.
+    Route::get('privetraining/inplannen', [PrivateLessonController::class, 'create'])->name('private-lessons.create');
+    Route::post('privetraining/inplannen', [PrivateLessonController::class, 'store'])->name('private-lessons.store');
+
     Route::get('billing', [MyBillingController::class, 'index'])->name('billing.index');
 
     // De shop: wat een ouder zelf kan afnemen. Dezelfde prijslijst als bij

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CardVariantChoice from '@/components/cards/CardVariantChoice.vue';
+import CategoryNames, { type Positie } from '@/components/CategoryNames.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -36,6 +37,8 @@ const props = defineProps<{
     attitudeLevels: Trede[];
     progressLevels: Niveau[];
     palette: string[];
+    categoryNames: Positie[];
+    categoryMax: number;
     counts: { reports: number; efforts: number; courses: number };
 }>();
 
@@ -62,11 +65,13 @@ const form = useForm({
     effort_levels: props.effortLevels.map((t) => ({ label: t.label, points: t.points })),
     attitude_levels: props.attitudeLevels.map((t) => ({ label: t.label, points: t.points })),
     progress_levels: props.progressLevels.map((n) => ({ label: n.label, color: n.color })),
+    category_names: Object.fromEntries(props.categoryNames.flatMap((p) => p.categories.map((c) => [c.key, c.name]))) as Record<string, string>,
 });
 
 const opslaan = () => form.patch('/instellingen/spelerskaart', { preserveScroll: true });
 
-const fout = (pad: string) => (form.errors as Record<string, string | undefined>)[pad];
+const fouten = computed(() => form.errors as Record<string, string | undefined>);
+const fout = (pad: string) => fouten.value[pad];
 
 const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary';
 
@@ -283,6 +288,20 @@ const kleurNaam: Record<string, string> = { rood: 'Rood', oranje: 'Oranje', geel
                         </p>
                     </section>
                 </template>
+
+                <section class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                    <p class="font-medium">Waar je op beoordeelt</p>
+                    <p class="mb-3 mt-1 text-sm text-muted-foreground">
+                        Noem je een onderdeel anders? Geef het je eigen naam. Die staat dan in het rapport, op de kaart en bij de voortgang.
+                    </p>
+                    <CategoryNames
+                        v-model="form.category_names"
+                        :positions="categoryNames"
+                        :max="categoryMax"
+                        :report-count="counts.reports"
+                        :errors="fouten"
+                    />
+                </section>
 
                 <div class="flex justify-end">
                     <Button type="submit" :disabled="form.processing">

@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Enums\EnrollmentStatus;
 use App\Models\Enrollment;
 use App\Models\Order;
@@ -54,11 +55,17 @@ class InschrijvingOntvangen extends Notification implements ShouldQueue
                 ->line('Dit aanbod zit vol. Je staat op de wachtlijst; zodra er plek is hoor je het, en je betaalt pas dan.'),
             EnrollmentStatus::AwaitingApproval => $bericht
                 ->line($eerste->isPrivateRequest()
-                    ? 'De school neemt contact met je op om een moment af te spreken. Je betaalt pas als de training is ingepland.'
+                    ? 'De school neemt contact met je op om een moment af te spreken. '.(PrivateLessonBilling::paysAfter($eerste->school)
+                        ? 'Je betaalt pas na de training.'
+                        : 'Je betaalt pas als de training is ingepland.')
                     : 'De school bekijkt je aanmelding. Zodra die is goedgekeurd krijg je bericht, met daarin hoe je betaalt.'),
             EnrollmentStatus::AwaitingPayment => $this->betaalregel($bericht),
             default => $bericht->line('De inschrijving is rond. Welkom!'),
         };
+
+        if ($notifiable->is_guest ?? false) {
+            $this->accountAanbod($bericht);
+        }
 
         if ($this->newAccount) {
             // Eén knop per mail. Staat er al een betaalknop, dan wordt inloggen

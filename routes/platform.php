@@ -5,6 +5,7 @@ use App\Http\Controllers\Platform\ImpersonationController;
 use App\Http\Controllers\Platform\LogController;
 use App\Http\Controllers\Platform\SchoolController;
 use App\Http\Controllers\Platform\SchoolUserController;
+use App\Http\Controllers\Platform\TailorSchoolController;
 use App\Http\Middleware\EnterPlatform;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,10 @@ Route::middleware(['auth', 'verified', EnterPlatform::class])
         Route::patch('scholen/{school}', [SchoolController::class, 'update'])->name('schools.update');
         Route::patch('scholen/{school}/status', [SchoolController::class, 'toggle'])->name('schools.toggle');
         Route::delete('scholen/{school}', [SchoolController::class, 'destroy'])->name('schools.destroy');
+
+        // Op maat: de hele inrichting van één school op één scherm.
+        Route::get('scholen/{school}/op-maat', [TailorSchoolController::class, 'edit'])->name('schools.tailor');
+        Route::patch('scholen/{school}/op-maat', [TailorSchoolController::class, 'update'])->name('schools.tailor.update');
 
         // Wat je als beheerder hebt gedaan.
         Route::get('logboek', LogController::class)->name('logs');

@@ -76,6 +76,8 @@ const props = defineProps<{
     players: SpelerRij[];
     enrollments: Aanmelding[];
     enrollUrl: string | null;
+    /** Privétraining: volgende week weer, met alles alvast ingevuld. */
+    nextUrl: string | null;
     can: { record: boolean; manage: boolean; delete: boolean };
     /** Inzetkaart: na de training inzet geven. */
     effortFlow?: boolean;
@@ -190,11 +192,19 @@ const verwijderen = () => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto w-full max-w-2xl p-4">
-
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-0">
                     <h1 class="text-2xl font-semibold tracking-tight">{{ training.group }}</h1>
                 </div>
+
+                <Link
+                    v-if="nextUrl"
+                    :href="nextUrl"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+                >
+                    <CalendarPlus class="size-4" />
+                    Volgende week weer
+                </Link>
 
                 <Link
                     v-if="can.manage"
@@ -424,7 +434,11 @@ const verwijderen = () => {
                     <template v-if="training.requires_approval"> · goedkeuring nodig</template>
                 </p>
 
-                <p v-if="aanmeldFout" role="alert" class="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                <p
+                    v-if="aanmeldFout"
+                    role="alert"
+                    class="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+                >
                     {{ aanmeldFout }}
                 </p>
 

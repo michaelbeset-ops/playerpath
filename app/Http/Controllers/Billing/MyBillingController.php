@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Enrollment;
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Support\Enrollment\EnrollmentSettings;
@@ -72,40 +73,43 @@ class MyBillingController extends Controller
         // Per pagina, niet stil afgekapt: een ouder die wil weten wat hij vorig
         // jaar betaalde moet dat kunnen vinden.
         $betalingenQuery = Payment::whereIn('player_id', $spelerIds)
-            ->with('player')
+            // Een training die je na afloop betaalt staat er pas als erom gevraagd is.
+            ->requested()
+            ->with(['player', 'invoices'])
             ->orderByDesc('due_on')
             ->orderByDesc('id');
 
         [$betalingen, $pagina] = LoadMore::paginate($betalingenQuery, $request, 'payments', self::PER_PAGINA, fn (Payment $betaling) => [
-                'id' => $betaling->id,
-                'player' => $betaling->player?->first_name,
-                'amount' => Money::format($betaling->amount_cents),
-                'status' => $betaling->status->value,
-                // Contant bij de training is geen openstaande rekening maar een
-                // afspraak; dat hoort het scherm zo te zeggen.
-                'status_label' => $betaling->isCashAtTraining() && $betaling->status === PaymentStatus::Open
-                    ? 'Contant te voldoen bij de training'
-                    : $betaling->status->label(),
-                'cash_at_training' => $betaling->isCashAtTraining(),
-                'method_value' => $betaling->method?->value,
-                'description' => $betaling->description,
-                'due_on' => $betaling->due_on->format('d-m-Y'),
-                'paid_at' => $betaling->paid_at?->format('d-m-Y'),
-                'is_overdue' => $betaling->isOverdue(),
-                // Alleen aanbieden wat echt kan: zonder provider is er niets
-                // te betalen, en een voldane betaling hoort geen knop te hebben.
-                //
-                // Contant en overboeking krijgen bewust géén knop. Die worden
-                // bij de school zelf afgerekend; online ook nog kunnen betalen
-                // levert een gezin op dat twee keer betaalt, en dat terugdraaien
-                // kost meer dan het gemak waard is.
-                'payable' => $this->gateway->isConnected()
-                    && $betaling->status->isPayable()
-                    && ! ($betaling->method?->isOffline() ?? false),
-                'offline' => $betaling->method?->isOffline() ?? false,
-            ]);
+            'id' => $betaling->id,
+            'player' => $betaling->player?->first_name,
+            'amount' => Money::format($betaling->amount_cents),
+            'status' => $betaling->status->value,
+            // Contant bij de training is geen openstaande rekening maar een
+            // afspraak; dat hoort het scherm zo te zeggen.
+            'status_label' => $betaling->isCashAtTraining() && $betaling->status === PaymentStatus::Open
+                ? 'Contant te voldoen bij de training'
+                : $betaling->status->label(),
+            'cash_at_training' => $betaling->isCashAtTraining(),
+            'method_value' => $betaling->method?->value,
+            'description' => $betaling->description,
+            'due_on' => $betaling->due_on->format('d-m-Y'),
+            'paid_at' => $betaling->paid_at?->format('d-m-Y'),
+            'is_overdue' => $betaling->isOverdue(),
+            // Alleen aanbieden wat echt kan: zonder provider is er niets
+            // te betalen, en een voldane betaling hoort geen knop te hebben.
+            //
+            // Contant en overboeking krijgen bewust géén knop. Die worden
+            // bij de school zelf afgerekend; online ook nog kunnen betalen
+            // levert een gezin op dat twee keer betaalt, en dat terugdraaien
+            // kost meer dan het gemak waard is.
+            'payable' => $this->gateway->isConnected()
+                && $betaling->status->isPayable()
+                && ! ($betaling->method?->isOffline() ?? false),
+            'offline' => $betaling->method?->isOffline() ?? false,
+            'invoices' => $betaling->invoices->map(fn (Invoice $f) => ['id' => $f->id, 'number' => $f->number, 'is_credit' => $f->isCredit()])->values(),
+        ]);
 
-        $openstaand = (int) Payment::whereIn('player_id', $spelerIds)->outstanding()->sum('amount_cents');
+        $openstaand = (int) Payment::whereIn('player_id', $spelerIds)->outstanding()->requested()->sum('amount_cents');
 
         // De inschrijvingen van de kinderen: wat loopt, en wat je nog kunt
         // annuleren volgens het restitutiebeleid.

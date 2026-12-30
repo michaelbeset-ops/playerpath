@@ -53,7 +53,7 @@ class ExportTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('exports/Index')
-                ->count('exports', 5)
+                ->count('exports', 6)
                 ->where('exports.0.key', 'players')
                 ->where('exports.1.key', 'trainings')
                 ->where('exports.2.key', 'attendance')

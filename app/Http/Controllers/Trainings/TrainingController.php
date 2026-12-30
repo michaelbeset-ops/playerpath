@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Trainings;
 
 use App\Enums\AttendanceStatus;
+use App\Enums\Feature;
 use App\Enums\PaymentStatus;
 use App\Enums\ProductAudience;
 use App\Enums\Role;
@@ -16,6 +17,7 @@ use App\Models\Training;
 use App\Models\TrainingEnrollment;
 use App\Models\User;
 use App\Support\Enrollment\EnrollmentSettings;
+use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
 use App\Support\PlayerCard\BadgeSettings;
@@ -268,6 +270,10 @@ class TrainingController extends Controller
                 && $user->can('enroll', $training)
                 && $training->enrollableChildren(Player::whereIn('id', $eigen)->get())->isNotEmpty()
                 ? route('trainings.enroll.show', $training)
+                : null,
+            // Privétraining: volgende week weer, met dezelfde klant en tijd.
+            'nextUrl' => $user->isEigenaar() && $training->slot?->player_id !== null && Features::enabledFor($user->school, Feature::Betalingen)
+                ? route('private-lessons.create', ['vervolg' => $training->id])
                 : null,
             'can' => [
                 'record' => $mag,

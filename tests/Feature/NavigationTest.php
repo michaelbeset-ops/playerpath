@@ -163,9 +163,9 @@ class NavigationTest extends TestCase
             '/calendar', '/trainings', '/trainings/mijn',
             '/clients', '/groups', '/enrollments',
             '/reports', '/instellingen/spelerskaart', '/mijlpalen',
-            '/payments', '/subscriptions', '/aanbod', '/exports',
+            '/payments', '/facturen', '/subscriptions', '/aanbod', '/exports',
             '/announcements', '/announcements/verjaardagen',
-            '/staff', '/beschikbaarheid', '/personeel/beschikbaarheid', '/locaties', '/instellingen/inschrijven', '/seizoen', '/branding', '/verantwoording', '/settings/profile', '/help',
+            '/staff', '/beschikbaarheid', '/personeel/beschikbaarheid', '/locaties', '/instellingen/inschrijven', '/instellingen/privetraining', '/seizoen', '/branding', '/verantwoording', '/settings/profile', '/help',
         ], $hrefs);
     }
 

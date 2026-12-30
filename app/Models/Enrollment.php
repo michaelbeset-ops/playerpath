@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\Daypart;
 use App\Enums\EnrollmentStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PlayerPosition;
 use App\Enums\ProductType;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasStatusMachine;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\EnrollmentFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -61,6 +63,8 @@ class Enrollment extends Model
             'handled_at' => 'datetime',
             // Met de medische bijzonderheden van het kind erin: versleuteld.
             'details' => 'encrypted:array',
+            // Het tegenvoorstel van de school; zie ProposePrivateTraining.
+            'proposal' => 'array',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'refund_cents' => 'integer',
@@ -126,6 +130,25 @@ class Enrollment extends Model
             ->filter(fn (?Training $training) => $training !== null && ! $training->isCancelled())
             ->sortBy('starts_at')
             ->last();
+    }
+
+    /**
+     * De dagen die de ouder in de agenda aantikte bij het aanvragen.
+     *
+     * @return list<CarbonImmutable>
+     */
+    public function preferredDates(): array
+    {
+        return array_map(fn (string $dag) => CarbonImmutable::parse($dag), $this->details['preferred_dates'] ?? []);
+    }
+
+    /** "middag of avond", of null als elk dagdeel goed is. */
+    public function preferredDayparts(): ?string
+    {
+        return collect(Daypart::cases())
+            ->filter(fn (Daypart $deel) => in_array($deel->value, $this->details['preferred_dayparts'] ?? [], strict: true))
+            ->map(fn (Daypart $deel) => $deel->value)
+            ->join(', ', ' of ') ?: null;
     }
 
     /** Kan de school hier (opnieuw) een training voor inplannen? */

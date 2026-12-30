@@ -211,7 +211,7 @@ class AttentionItems
 
         $grens = now()->subDays(self::OPENSTAAND_NA_DAGEN);
 
-        $laat = Payment::where('status', PaymentStatus::Open->value)
+        $laat = Payment::requested()->where('status', PaymentStatus::Open->value)
             ->whereDate('due_on', '<', $grens->toDateString());
         $aantalLaat = (clone $laat)->count();
 

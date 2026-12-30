@@ -68,6 +68,7 @@ defineProps<{
     upcoming?: FamilyTraining[];
     offerings?: FamilyAanbod[];
     messages?: FamilyBericht[];
+    callPhone?: string | null;
 
     // --- Speler ---
     /** Alles van het spelerdashboard; zie PlayerDashboard.php. */
@@ -374,6 +375,7 @@ const { ontwikkeling } = useFeatures();
                     :upcoming="upcoming ?? []"
                     :offerings="offerings ?? []"
                     :messages="messages ?? []"
+                    :call-phone="callPhone ?? null"
                 />
             </div>
         </div>

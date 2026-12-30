@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\Payment;
 use App\Notifications\Concerns\SendsFromSchool;
 use App\Support\Money\Money;
+use App\Support\Payments\PaymentLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -39,8 +40,11 @@ class BetalingHerinnering extends Notification implements ShouldQueue
             ->line("Het gaat om **{$this->bedrag()}** voor {$this->payment->description}.")
             ->line("De vervaldatum was {$this->payment->due_on->translatedFormat('j F Y')}, {$this->dagenTeLaat} dagen geleden.");
 
+        // Zonder account kun je niet bij je betalingen; dan meteen de betaallink.
+        $gast = $notifiable->is_guest ?? false;
+
         return $bericht
-            ->action('Naar je betalingen', route('billing.index'))
+            ->action($gast ? 'Bekijk en betaal' : 'Naar je betalingen', $gast ? app(PaymentLink::class)->for($this->payment) : route('billing.index'))
             ->line('Heb je al betaald? Dan kun je deze mail negeren; het kan een paar dagen duren voordat een overboeking is verwerkt.')
             ->salutation($this->schoolSalutation($notifiable));
     }

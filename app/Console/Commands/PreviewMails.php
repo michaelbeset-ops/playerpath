@@ -22,6 +22,8 @@ use App\Models\Training;
 use App\Models\TrainingEnrollment;
 use App\Models\User;
 use App\Notifications;
+use App\Support\Enrollment\EnrollmentSettings;
+use App\Support\Invoices\InvoiceBook;
 use App\Support\Tenancy\Tenancy;
 use Faker\Factory;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -174,7 +176,32 @@ class PreviewMails extends Command
             'guardian_email' => 'anna@voorbeeld.nl',
             'guardian_user_id' => $ouder->id,
             'product_id' => Product::factory()->for($school)->create(['name' => 'Privétraining', 'type' => ProductType::Privetraining])->id,
+            'details' => ['preferred_dates' => [now()->addWeek()->toDateString(), now()->addDays(10)->toDateString()], 'preferred_dayparts' => ['middag']],
         ]);
+
+        // Een school die achteraf laat betalen, met een factuur per training.
+        $priveRekening = Payment::factory()->for($school)->create([
+            'player_id' => $speler->id,
+            'amount_cents' => 6000,
+            'description' => 'Privétraining',
+            'method' => PaymentMethod::Ideal,
+            'status' => PaymentStatus::Open,
+            'due_on' => now()->addDays(7)->toDateString(),
+        ]);
+        $priveRekening->forceFill(['pay_after' => true])->save();
+        EnrollmentSettings::save($school, ['invoicing' => [
+            'enabled' => true, 'name' => 'Keepersschool Rob', 'address' => 'Sportlaan 1', 'city' => '1234 AB Voorbeeldstad',
+            'kvk' => '12345678', 'vat_id' => 'NL001234567B01', 'iban' => 'NL02ABNA0123456789',
+        ]]);
+        app(InvoiceBook::class)->issue($priveRekening->load('school'));
+
+        $voorstel = Enrollment::factory()->for($school)->create([
+            ...$aanvraag->only(['first_name', 'last_name', 'guardian_name', 'guardian_email', 'guardian_user_id', 'product_id']),
+        ]);
+        $voorstel->forceFill(['proposal' => [
+            'key' => 'voorbeeld', 'starts_at' => now()->addWeek()->setTime(16, 0)->toDateTimeString(), 'ends_at' => now()->addWeek()->setTime(17, 0)->toDateTimeString(),
+            'user_id' => $eigenaar->id, 'location_id' => null, 'message' => 'Dinsdag zit vol, lukt dit ook?', 'by' => $eigenaar->id, 'status' => 'open', 'reply' => null,
+        ]])->save();
 
         $rapport = Report::factory()->for($school)->for($speler)->create(['trainer_id' => $eigenaar->id]);
 
@@ -213,7 +240,7 @@ class PreviewMails extends Command
 
         return compact(
             'school', 'eigenaar', 'ouder', 'speler', 'groep', 'training', 'aanbod',
-            'order', 'rekening', 'inschrijving', 'aanvraag', 'rapport', 'doel', 'mededeling',
+            'order', 'rekening', 'inschrijving', 'aanvraag', 'priveRekening', 'voorstel', 'rapport', 'doel', 'mededeling',
             'losseAanmelding', 'uitnodiging', 'uitnodigingEigenaar',
         );
     }
@@ -234,6 +261,10 @@ class PreviewMails extends Command
             'inschrijving-goedgekeurd' => fn () => [new Notifications\InschrijvingGoedgekeurd($w['speler'], $w['rekening']), $ouder],
             'privetraining-aanvraag' => fn () => [new Notifications\NieuweInschrijving($w['aanvraag']), $eigenaar],
             'privetraining-ingepland' => fn () => [new Notifications\PrivetrainingIngepland($w['training'], $w['speler'], $w['rekening']), $ouder],
+            'privetraining-reeks' => fn () => [new Notifications\PrivetrainingIngepland($w['training'], $w['speler'], $w['priveRekening'], [$w['training'], $w['training']]), $ouder],
+            'privetraining-voorstel' => fn () => [new Notifications\TrainingVoorstel($w['voorstel']), $ouder],
+            'privetraining-voorstel-beantwoord' => fn () => [new Notifications\VoorstelBeantwoord($w['voorstel']->forceFill(['proposal' => [...$w['voorstel']->proposal, 'status' => 'declined', 'reply' => 'Alleen op vrijdag']])), $eigenaar],
+            'betaalverzoek' => fn () => [new Notifications\Betaalverzoek($w['priveRekening']), $ouder],
             'inschrijving-geannuleerd-ouder' => fn () => [new Notifications\InschrijvingGeannuleerd($w['inschrijving'], false), $ouder],
             'inschrijving-geannuleerd-school' => fn () => [new Notifications\InschrijvingGeannuleerd($w['inschrijving'], true), $eigenaar],
             'inschrijving-afgewezen' => fn () => [new Notifications\InschrijvingAfgewezen($w['inschrijving']), $ouder],

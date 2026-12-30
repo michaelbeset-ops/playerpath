@@ -76,6 +76,7 @@ class ClientDirectoryController extends Controller
                 // Te laat, niet "openstaand": een rekening die volgende maand
                 // vervalt vraagt nergens om en zou de hele lijst oranje maken.
                 'payments as overdue_count' => fn ($p) => $p
+                    ->requested()
                     ->where('status', PaymentStatus::Open->value)
                     ->whereDate('due_on', '<', now()->toDateString()),
             ]))
@@ -108,33 +109,33 @@ class ClientDirectoryController extends Controller
             ->orderBy('players.id');
 
         [$players, $pagina] = LoadMore::paginate($query, $request, 'players', self::PER_PAGINA, fn (Player $player) => [
-                'id' => $player->id,
-                'name' => $player->full_name,
-                'photo' => $player->photo_url,
-                'position' => $player->position->label(),
-                'age' => $player->age,
-                'is_active' => $player->is_active,
-                'is_demo' => $player->is_demo,
-                'overall_rating' => $player->overall_rating,
-                'days_since_report' => $player->reports_max_reported_on === null
-                    ? null
-                    : (int) CarbonImmutable::parse($player->reports_max_reported_on)->startOfDay()->diffInDays(now()->startOfDay()),
-                'groups' => $player->groups->pluck('name')->all(),
-                // Heeft deze speler zelf een inlog, of loopt alles via de ouder?
-                'has_login' => $player->user_id !== null,
-                // Contactgegevens en geld zijn van de eigenaar, net als de ouders.
-                'email' => $trainer ? null : $player->user?->email,
-                'has_overdue_payment' => ! $trainer && $betalingen && $player->overdue_count > 0,
-                // De ouders horen bij de klantrelatie, niet bij het trainen. Een
-                // trainer krijgt ze niet mee - ook niet onzichtbaar in de JSON.
-                'guardians' => $trainer ? collect() : $player->guardians->map(fn (User $ouder) => [
-                    'id' => $ouder->id,
-                    'name' => $ouder->name,
-                    'photo' => $ouder->photo_url,
-                    'email' => $ouder->email,
-                    'relationship' => $ouder->pivot->relationship,
-                ])->values(),
-            ]);
+            'id' => $player->id,
+            'name' => $player->full_name,
+            'photo' => $player->photo_url,
+            'position' => $player->position->label(),
+            'age' => $player->age,
+            'is_active' => $player->is_active,
+            'is_demo' => $player->is_demo,
+            'overall_rating' => $player->overall_rating,
+            'days_since_report' => $player->reports_max_reported_on === null
+                ? null
+                : (int) CarbonImmutable::parse($player->reports_max_reported_on)->startOfDay()->diffInDays(now()->startOfDay()),
+            'groups' => $player->groups->pluck('name')->all(),
+            // Heeft deze speler zelf een inlog, of loopt alles via de ouder?
+            'has_login' => $player->user_id !== null,
+            // Contactgegevens en geld zijn van de eigenaar, net als de ouders.
+            'email' => $trainer ? null : $player->user?->email,
+            'has_overdue_payment' => ! $trainer && $betalingen && $player->overdue_count > 0,
+            // De ouders horen bij de klantrelatie, niet bij het trainen. Een
+            // trainer krijgt ze niet mee - ook niet onzichtbaar in de JSON.
+            'guardians' => $trainer ? collect() : $player->guardians->map(fn (User $ouder) => [
+                'id' => $ouder->id,
+                'name' => $ouder->name,
+                'photo' => $ouder->photo_url,
+                'email' => $ouder->email,
+                'relationship' => $ouder->pivot->relationship,
+            ])->values(),
+        ]);
 
         return Inertia::render('clients/Index', [
             'players' => $players,

@@ -40,6 +40,8 @@ class ResetUserPassword implements ResetsUserPasswords
             // Een nieuw e-mailadres dat nog op bevestiging wachtte vervalt: wie
             // zijn account terugpakt wil niet dat die wissel alsnog doorgaat.
             'pending_email' => null,
+            // Vroeg eerder iets aan zonder account: vanaf nu heeft hij er een.
+            'is_guest' => false,
         ])->save();
 
         if ($wasInGebruik) {

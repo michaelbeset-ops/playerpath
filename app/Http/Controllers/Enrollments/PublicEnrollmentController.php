@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Enrollments;
 
 use App\Actions\Enrollments\SubmitEnrollment;
+use App\Actions\Payments\PrivateLessonBilling;
+use App\Enums\Daypart;
 use App\Enums\Feature;
 use App\Enums\PlayerPosition;
 use App\Enums\ProductType;
@@ -179,10 +181,20 @@ class PublicEnrollmentController extends Controller
 
             // Bij een privétraining neemt de school contact op om een moment af
             // te spreken; zonder nummer kan ze dat niet.
-            $aanvraag = Product::query()
+            $soorten = Product::query()
                 ->whereIn('id', collect($request->input('children'))->pluck('product_id')->filter(fn ($id) => is_numeric($id)))
-                ->where('type', ProductType::Privetraining->value)
-                ->exists();
+                ->pluck('type');
+            $aanvraag = $soorten->contains(ProductType::Privetraining);
+
+            // Alleen een aanvraag: dan vragen we geen toestemmingen. Er is nog
+            // niets afgesproken, en wat niet gevraagd is leggen we ook niet vast.
+            $alleenAanvraag = $aanvraag && $soorten->every(fn (ProductType $soort) => $soort === ProductType::Privetraining);
+
+            // Eén training aanvragen zonder account, als de school dat goed vindt.
+            $zonderAccount = $alleenAanvraag && $ouder === null && $instellingen->privateLessons('guest_requests');
+            // Betaal je na de training, dan valt er nu niets te kiezen.
+            $achteraf = $alleenAanvraag && PrivateLessonBilling::paysAfter($school);
+            $totEnMet = $aanvraag ? $this->form->requestUntil($instellingen, $ouder) : null;
 
             $validated = $request->validate([
                 ...$this->kindRegels($school),
@@ -190,15 +202,24 @@ class PublicEnrollmentController extends Controller
                 'guardian_email' => [Rule::requiredIf($ouder === null), 'nullable', 'email', 'max:255'],
                 'guardian_phone' => [Rule::requiredIf($aanvraag), 'nullable', 'string', 'max:40'],
                 'relationship' => ['nullable', 'string', 'max:50'],
-                'password' => [Rule::requiredIf($ouder === null), 'nullable', 'string', Password::defaults(), 'max:200'],
+                'password' => [$zonderAccount ? 'prohibited' : Rule::requiredIf($ouder === null), 'nullable', 'string', Password::defaults(), 'max:200'],
                 'consents' => ['nullable', 'array'],
                 'consents.*' => ['string', Rule::in(array_keys(ConsentDocument::SOORTEN))],
-                'payment_method' => [Rule::requiredIf($methoden !== []), 'nullable', Rule::in($methoden)],
+                'payment_method' => [Rule::requiredIf($methoden !== [] && ! $achteraf), 'nullable', Rule::in($methoden)],
                 'code' => ['nullable', 'string', 'max:40'],
                 'note' => ['nullable', 'string', 'max:2000'],
+                'preferred_dates' => [Rule::requiredIf($aanvraag), 'nullable', 'array', 'max:10'],
+                'preferred_dates.*' => ['date_format:Y-m-d', 'distinct', 'after_or_equal:today', 'before:'.now()->addMonths(7)->toDateString(), ...($totEnMet === null ? [] : ['before_or_equal:'.$totEnMet->toDateString()])],
+                'preferred_dayparts' => ['nullable', 'array'],
+                'preferred_dayparts.*' => ['distinct', Rule::enum(Daypart::class)],
             ], [
                 ...self::kindMeldingen(),
                 'guardian_phone.required' => 'Vul je telefoonnummer in; de school belt je om een moment af te spreken.',
+                'preferred_dates.required' => 'Kies in de agenda minstens één dag die uitkomt.',
+                'preferred_dates.max' => 'Kies hooguit tien dagen.',
+                'preferred_dates.*.before_or_equal' => $totEnMet === null ? '' : "Kies dagen tot en met {$totEnMet->translatedFormat('j F')}.",
+                'preferred_dates.*' => 'Kies dagen vanaf vandaag, uit de agenda.',
+                'preferred_dayparts.*' => 'Kies ochtend, middag of avond.',
             ], [
                 'guardian_name' => 'Je naam',
                 'guardian_email' => 'Je e-mailadres',
@@ -211,7 +232,8 @@ class PublicEnrollmentController extends Controller
             ]);
 
             // Verplichte toestemmingen zijn verplicht, welke dat zijn zegt de school.
-            $ontbreekt = array_diff($verplicht, $validated['consents'] ?? []);
+            $toestemmingen = $alleenAanvraag ? [] : ($validated['consents'] ?? []);
+            $ontbreekt = $alleenAanvraag ? [] : array_diff($verplicht, $toestemmingen);
 
             if ($ontbreekt !== []) {
                 throw ValidationException::withMessages([
@@ -232,13 +254,17 @@ class PublicEnrollmentController extends Controller
                         'phone' => $validated['guardian_phone'] ?? null,
                         'relationship' => $validated['relationship'] ?? null,
                         'password' => $validated['password'] ?? null,
-                        'payment_method' => $validated['payment_method'] ?? null,
+                        'payment_method' => $achteraf ? null : ($validated['payment_method'] ?? null),
                     ],
                     $validated['children'],
-                    $validated['consents'] ?? [],
+                    $toestemmingen,
                     $validated['code'] ?? null,
                     $validated['note'] ?? null,
                     $request->ip(),
+                    [
+                        'preferred_dates' => collect($validated['preferred_dates'] ?? [])->sort()->values()->all(),
+                        'preferred_dayparts' => $validated['preferred_dayparts'] ?? [],
+                    ],
                 );
             } catch (RuntimeException $e) {
                 // Een bestaand account krijgt een eigen sleutel: het formulier
@@ -256,6 +282,7 @@ class PublicEnrollmentController extends Controller
                 'names' => collect($uitkomst['enrollments'])->pluck('first_name')->join(', ', ' en '),
                 'new_account' => $uitkomst['new_account'],
                 'total' => $uitkomst['order']?->total_cents ? Money::format($uitkomst['order']->total_cents) : null,
+                'pay_after' => $achteraf,
                 'offline' => ($validated['payment_method'] ?? null) === 'cash',
             ];
         });

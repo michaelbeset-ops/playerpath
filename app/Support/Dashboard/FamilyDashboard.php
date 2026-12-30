@@ -187,6 +187,7 @@ class FamilyDashboard
 
         if ($this->features->enabled(Feature::Betalingen, $user->school)) {
             $open = Payment::whereIn('player_id', $spelerIds)
+                ->requested()
                 ->where('status', PaymentStatus::Open->value)
                 ->with('player')
                 ->orderBy('due_on')

@@ -2,6 +2,7 @@
 
 namespace App\Support\Enrollment;
 
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Enums\Feature;
 use App\Enums\PaymentMethod;
 use App\Enums\PlayerPosition;
@@ -15,6 +16,7 @@ use App\Models\User;
 use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Payments\PaymentGateway;
+use Carbon\CarbonImmutable;
 
 /**
  * Wat het openbare inschrijfformulier moet weten om zich op te bouwen.
@@ -74,9 +76,23 @@ class EnrollmentForm
                 'waitlist' => $settings->hasWaitlist(),
                 'notice_months' => $settings->noticeMonths(),
             ],
+            // Een aanvraag voor een privétraining: mag het zonder account, wanneer
+            // betaal je, en hoe ver vooruit kun je kiezen.
+            'request' => [
+                'guest' => $settings->privateLessons('guest_requests'),
+                'pay_after' => PrivateLessonBilling::paysAfter($school),
+                'until' => $this->requestUntil($settings, $ouder)?->toDateString(),
+            ],
+            'phone' => $settings->privateLessons('show_phone') ? $school->contact_phone : null,
             'paymentMethods' => $this->betaalmethoden($school),
             'positions' => PlayerPosition::options(),
         ];
+    }
+
+    /** Tot welke dag deze bezoeker een privétraining kan vragen: een vaste klant kijkt verder vooruit. */
+    public function requestUntil(EnrollmentSettings $settings, ?User $ouder): ?CarbonImmutable
+    {
+        return $settings->privateLessonsUntil($ouder !== null && $ouder->children()->where('is_regular', true)->exists());
     }
 
     /**

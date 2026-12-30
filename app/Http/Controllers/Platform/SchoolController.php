@@ -9,6 +9,7 @@ use App\Enums\Addon;
 use App\Enums\Feature;
 use App\Enums\Package;
 use App\Enums\Role;
+use App\Enums\SchoolType;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Platform\Concerns\ConfirmsPassword;
 use App\Models\School;
@@ -18,6 +19,7 @@ use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Platform\OnboardingProgress;
 use App\Support\Platform\PlatformAudit;
+use App\Support\Schools\SchoolTailoring;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,6 +44,7 @@ class SchoolController extends Controller
         protected Features $features,
         protected PlatformAudit $audit,
         protected Tenancy $tenancy,
+        protected SchoolTailoring $tailoring,
     ) {}
 
     public function index(Request $request): Response
@@ -92,6 +95,11 @@ class SchoolController extends Controller
 
         return Inertia::render('platform/schools/Form', [
             'school' => null,
+            // Het type vult de inrichting alvast in; zie SchoolTailoring.
+            'types' => array_map(
+                fn (array $t) => ['value' => $t['value'], 'label' => $t['label'], 'description' => $t['description'], 'summary' => $t['summary']],
+                $this->tailoring->types(),
+            ),
             'packages' => $this->pakketten(),
             'addons' => $this->uitbreidingen(),
             'domain' => config('app.domain'),
@@ -124,6 +132,10 @@ class SchoolController extends Controller
                     : null,
             ]);
 
+            if (($type = SchoolType::tryFrom((string) ($validated['school_type'] ?? ''))) !== null) {
+                $this->tailoring->apply($school, $type->answers(), $type);
+            }
+
             return $school;
         });
 
@@ -137,6 +149,7 @@ class SchoolController extends Controller
             'slug' => $school->slug,
             'package' => $school->package,
             'addons' => $school->addons,
+            'type' => $validated['school_type'] ?? null,
         ]);
 
         // De eigenaar krijgt een uitnodiging, geen account met een reset-link:
@@ -179,6 +192,11 @@ class SchoolController extends Controller
             // en kun je bijspringen vóórdat ze afhaken.
             'onboarding' => app(OnboardingProgress::class)->for($school),
             'features' => $this->features->describe($school),
+            // Hoe deze school is ingericht, als leesbare regels.
+            'setup' => [
+                'type' => $this->tailoring->type($school)?->label(),
+                'lines' => $this->tailoring->describe($this->tailoring->values($school), $school),
+            ],
             'package' => $school->package,
             'packages' => $this->pakketten(),
             'plan' => $this->abonnement($school),
@@ -398,6 +416,8 @@ class SchoolController extends Controller
             'contact_email' => ['nullable', 'email', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            // Alleen bij aanmaken; daarna wissel je van type op het scherm Op maat.
+            'school_type' => ['nullable', Rule::in(SchoolType::values())],
             'package' => ['nullable', Rule::in(Package::values())],
             'addons' => ['nullable', 'array:'.implode(',', Addon::values())],
             'addons.spelerskaarten' => ['nullable', 'boolean'],

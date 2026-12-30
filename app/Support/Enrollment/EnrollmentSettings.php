@@ -4,6 +4,7 @@ namespace App\Support\Enrollment;
 
 use App\Enums\ProductType;
 use App\Models\School;
+use Carbon\CarbonImmutable;
 
 /**
  * Hoe deze school inschrijft en int.
@@ -88,6 +89,32 @@ class EnrollmentSettings
         // 6. Formulier
         'capacity' => ['waitlist' => true, 'pay_on_placement' => true, 'invitation_days' => 3],
         'fields' => ['kledingmaat' => 'off', 'positie' => 'required', 'niveau' => 'optional', 'medisch' => 'optional'],
+
+        // Privétraining: hoeveel de klant zelf mag en wanneer hij betaalt. Eigen
+        // scherm (/instellingen/privetraining), geen stap in de wizard: de
+        // meeste scholen geven training aan groepen. De standaard is wat elke
+        // school altijd al had.
+        'private_lessons' => [
+            'pay_after' => false,
+            'self_booking' => true,
+            'guest_requests' => false,
+            // Hoeveel weken vooruit; null is geen grens.
+            'weeks_regular' => null,
+            'weeks_new' => null,
+            'show_phone' => false,
+        ],
+
+        // Wat er op een factuur van deze school staat. Uit tot ze compleet is.
+        'invoicing' => [
+            'enabled' => false,
+            'name' => null, 'address' => null, 'city' => null,
+            'kvk' => null, 'vat_id' => null, 'iban' => null, 'vat_note' => null,
+            'prefix' => '', 'start_number' => 1, 'start_year' => null,
+        ],
+
+        // Het type waarmee het platformbeheer deze school inrichtte (SchoolType).
+        // Alleen om te laten zien; wat telt zijn de instellingen zelf.
+        'school_type' => null,
 
         // Wanneer de wizard voor het eerst is afgerond; null zolang niet.
         'completed_at' => null,
@@ -271,6 +298,24 @@ class EnrollmentSettings
     public function hasWaitlist(): bool
     {
         return (bool) $this->waarden['capacity']['waitlist'];
+    }
+
+    /** Een keuze bij privétraining: pay_after, self_booking, guest_requests of show_phone. */
+    public function privateLessons(string $keuze): bool
+    {
+        return (bool) $this->waarden['private_lessons'][$keuze];
+    }
+
+    /**
+     * Tot en met welke dag een klant zelf een privétraining kan vragen of
+     * boeken. Een vaste klant kijkt verder vooruit dan een nieuwe; null is
+     * geen grens.
+     */
+    public function privateLessonsUntil(bool $vasteKlant): ?CarbonImmutable
+    {
+        $weken = $this->waarden['private_lessons'][$vasteKlant ? 'weeks_regular' : 'weeks_new'];
+
+        return $weken === null ? null : CarbonImmutable::today()->addWeeks((int) $weken);
     }
 
     /** Is dit aanmeldveld aan, en zo ja: verplicht? */

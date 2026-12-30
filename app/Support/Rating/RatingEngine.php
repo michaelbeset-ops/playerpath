@@ -209,8 +209,10 @@ class RatingEngine
     /** Alle spelers van een school opnieuw optellen, na een seizoenswissel. */
     public function recalculateAll(School $school): void
     {
-        app(Tenancy::class)->forSchool($school, function () {
-            foreach (Player::query()->cursor() as $speler) {
+        app(Tenancy::class)->forSchool($school, function () use ($school) {
+            // De school staat er zelf bij: vanuit het platformbeheer staat de
+            // scope open en zou dit elke speler van elke school raken.
+            foreach (Player::query()->where('school_id', $school->id)->cursor() as $speler) {
                 $this->recalculate($speler);
             }
         });

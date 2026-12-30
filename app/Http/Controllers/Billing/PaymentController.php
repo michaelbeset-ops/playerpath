@@ -6,6 +6,7 @@ use App\Actions\Payments\SettleOrder;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Support\Money\Money;
@@ -70,24 +71,32 @@ class PaymentController extends Controller
             ->orderByDesc('id');
 
         [$payments, $pagina] = LoadMore::paginate($gesorteerd, $request, 'payments', self::PER_PAGINA, fn (Payment $payment) => [
-                'id' => $payment->id,
-                'player' => $payment->player?->full_name,
-                'player_id' => $payment->player_id,
-                'amount' => Money::format($payment->amount_cents),
-                'vat_rate' => $payment->vat_rate,
-                'status' => $payment->status->value,
-                'status_label' => $payment->status->label(),
-                // Alleen de stappen die de school met de hand mag zetten.
-                'next_statuses' => collect($this->handmatig($payment))
-                    ->mapWithKeys(fn (PaymentStatus $status) => [$status->value => $status === PaymentStatus::Open && $payment->status === PaymentStatus::Paid ? 'Openstaand (vergissing herstellen)' : $status->label()]),
-                'method' => $payment->method?->label(),
-                'method_value' => $payment->method?->value,
-                'description' => $payment->description,
-                'due_on' => $payment->due_on->format('d-m-Y'),
-                'paid_at' => $payment->paid_at?->format('d-m-Y'),
-                'is_overdue' => $payment->isOverdue(),
-                ...$this->groep($payment, $kolom),
-            ]);
+            'id' => $payment->id,
+            'player' => $payment->player?->full_name,
+            'player_id' => $payment->player_id,
+            // Wie betaalt, naast voor wie het is: zo vind je een bedrag terug.
+            'customer' => ($payment->order?->user ?? $payment->player?->guardians->first())?->name,
+            // De factuur die nu geldt; na een creditfactuur is er geen meer.
+            'invoice' => ($factuur = $payment->invoices->first(fn (Invoice $f) => $f->credit_of_id === null && $f->credit === null)) === null
+                ? null
+                : ['id' => $factuur->id, 'number' => $factuur->number],
+            'can_invoice' => $payment->amount_cents > 0 && ($payment->status->isPayable() || $payment->status->countsAsRevenue()),
+            'awaits_training' => $payment->awaitsTraining(),
+            'amount' => Money::format($payment->amount_cents),
+            'vat_rate' => $payment->vat_rate,
+            'status' => $payment->status->value,
+            'status_label' => $payment->awaitsTraining() ? 'Na de training' : $payment->status->label(),
+            // Alleen de stappen die de school met de hand mag zetten.
+            'next_statuses' => collect($this->handmatig($payment))
+                ->mapWithKeys(fn (PaymentStatus $status) => [$status->value => $status === PaymentStatus::Open && $payment->status === PaymentStatus::Paid ? 'Openstaand (vergissing herstellen)' : $status->label()]),
+            'method' => $payment->method?->label(),
+            'method_value' => $payment->method?->value,
+            'description' => $payment->description,
+            'due_on' => $payment->due_on->format('d-m-Y'),
+            'paid_at' => $payment->paid_at?->format('d-m-Y'),
+            'is_overdue' => $payment->isOverdue(),
+            ...$this->groep($payment, $kolom),
+        ]);
 
         return Inertia::render('billing/Payments', [
             'payments' => $payments,

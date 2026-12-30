@@ -5,7 +5,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { type PageMeta } from '@/types/pagination';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { CalendarCheck, CalendarPlus, Check, Copy, CreditCard, Inbox, Link2, LoaderCircle, Mail, Phone, X } from 'lucide-vue-next';
+import { CalendarCheck, CalendarPlus, Check, Copy, CreditCard, Inbox, Link2, LoaderCircle, Mail, Phone, Send, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 /**
@@ -30,6 +30,8 @@ interface Inschrijving {
     payment_method: string | null;
     note: string | null;
     details: Record<string, string | null> | null;
+    /** De dagen die de ouder bij een aanvraag in de agenda aantikte. */
+    preferred: { dates: { value: string; label: string; past: boolean }[]; dayparts: string | null } | null;
     status: string;
     status_label: string;
     received: string;
@@ -40,6 +42,9 @@ interface Inschrijving {
     can_cancel: boolean;
     /** Privétraining op aanvraag: nog in te plannen, of al in de agenda. */
     can_plan: boolean;
+    /** Het voorstel dat de school deed, en wat de ouder zei. */
+    proposal: { when: string; status: string; reply: string | null } | null;
+    pay_after: boolean;
     location_id: number | null;
     planned: { id: number; when: string } | null;
     first_payment_id: number | null;
@@ -120,6 +125,12 @@ const wijsAf = (i: Inschrijving) => {
 };
 
 const planOpen = ref<number | null>(null);
+// Hetzelfde formulier, maar dan als voorstel aan de ouder.
+const alsVoorstel = ref(false);
+const openPlan = (id: number, voorstel: boolean) => {
+    alsVoorstel.value = voorstel;
+    planOpen.value = id;
+};
 
 const annuleer = (i: Inschrijving) => {
     const reden = prompt(`De inschrijving van ${i.child_name} annuleren? Het restitutiebeleid van je school geldt. Reden (optioneel):`);
@@ -258,6 +269,31 @@ const detailLabels: Record<string, string> = { kledingmaat: 'Kledingmaat', nivea
                         <span class="min-w-0 first-letter:uppercase">{{ i.planned.when }}</span>
                     </Link>
 
+                    <div v-if="i.preferred && !i.planned" class="mt-2 rounded-lg bg-secondary px-3 py-2 text-sm">
+                        <p class="text-xs text-muted-foreground">Komt uit</p>
+                        <p>
+                            {{ i.preferred.dates.map((d) => d.label).join(', ')
+                            }}<template v-if="i.preferred.dayparts"> · {{ i.preferred.dayparts }}</template>
+                        </p>
+                    </div>
+
+                    <div v-if="i.proposal" class="mt-2 rounded-lg border border-border px-3 py-2 text-sm">
+                        <p class="text-xs text-muted-foreground">Je voorstel</p>
+                        <p class="first-letter:uppercase">{{ i.proposal.when }}</p>
+                        <p :class="i.proposal.status === 'open' ? 'text-muted-foreground' : 'text-warning'">
+                            {{
+                                i.proposal.status === 'open'
+                                    ? 'Wacht op antwoord'
+                                    : i.proposal.status === 'taken'
+                                      ? 'De ouder was akkoord, maar dit moment is inmiddels bezet'
+                                      : i.proposal.status === 'accepted'
+                                        ? 'De ouder was akkoord'
+                                        : 'Komt niet uit'
+                            }}
+                        </p>
+                        <p v-if="i.proposal.reply" class="mt-1 whitespace-pre-line break-words">{{ i.proposal.reply }}</p>
+                    </div>
+
                     <p v-if="i.note" class="mt-2 rounded-lg bg-secondary px-3 py-2 text-sm">{{ i.note }}</p>
 
                     <p class="mt-2 text-xs text-muted-foreground">
@@ -268,6 +304,7 @@ const detailLabels: Record<string, string> = { kledingmaat: 'Kledingmaat', nivea
                         v-if="i.can_plan && planOpen === i.id"
                         class="mt-3"
                         :enrollment="i"
+                        :proposal="alsVoorstel"
                         :trainers="trainers"
                         :locations="locations"
                         @close="planOpen = null"
@@ -279,10 +316,20 @@ const detailLabels: Record<string, string> = { kledingmaat: 'Kledingmaat', nivea
                             type="button"
                             :disabled="bezig !== null"
                             class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-                            @click="planOpen = i.id"
+                            @click="openPlan(i.id, false)"
                         >
                             <CalendarPlus class="size-4" />
                             Inplannen
+                        </button>
+                        <button
+                            v-if="i.can_plan"
+                            type="button"
+                            :disabled="bezig !== null"
+                            class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-medium hover:border-primary disabled:opacity-50"
+                            @click="openPlan(i.id, true)"
+                        >
+                            <Send class="size-4" />
+                            {{ i.proposal ? 'Nieuw voorstel' : 'Voorstel sturen' }}
                         </button>
                         <button
                             v-if="i.can_approve"

@@ -96,6 +96,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'password' => 'hashed',
+            // Vroeg iets aan zonder account; nog nooit een wachtwoord gekozen.
+            'is_guest' => 'boolean',
         ];
     }
 
