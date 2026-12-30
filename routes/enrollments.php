@@ -3,6 +3,7 @@
 use App\Http\Controllers\Billing\FamilyEnrollmentController;
 use App\Http\Controllers\Enrollments\EnrollmentController;
 use App\Http\Controllers\Enrollments\PublicEnrollmentController;
+use App\Http\Controllers\PrivateLessons\ProposalController;
 use App\Models\SchoolSlugRedirect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +13,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('enrollments', [EnrollmentController::class, 'index'])->middleware('feature:inschrijvingen')->name('enrollments.index');
     Route::post('enrollments/{enrollment}/approve', [EnrollmentController::class, 'approve'])->name('enrollments.approve');
     Route::post('enrollments/{enrollment}/inplannen', [EnrollmentController::class, 'plan'])->middleware('feature:inschrijvingen')->name('enrollments.plan');
+    Route::post('enrollments/{enrollment}/voorstel', [ProposalController::class, 'store'])->middleware('feature:inschrijvingen')->name('enrollments.propose');
     Route::post('enrollments/{enrollment}/decline', [EnrollmentController::class, 'decline'])->name('enrollments.decline');
     Route::get('enrollments/{enrollment}/betaallink', [EnrollmentController::class, 'paymentLink'])->name('enrollments.payment-link');
     Route::post('enrollments/{enrollment}/annuleren', [EnrollmentController::class, 'cancel'])->name('enrollments.cancel');
@@ -20,6 +22,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // een abonnement opzeggen (opzegtermijn). Alleen de eigen kinderen.
     Route::post('billing/inschrijvingen/{enrollment}/annuleren', [FamilyEnrollmentController::class, 'cancel'])->name('billing.enrollments.cancel');
     Route::post('billing/abonnementen/{subscription}/opzeggen', [FamilyEnrollmentController::class, 'cancelSubscription'])->name('billing.subscriptions.cancel');
+});
+
+/*
+ * Antwoorden op een tegenvoorstel, zonder inlog. De handtekening is het slot;
+ * de sleutel van het voorstel zit erin, dus een oude link werkt niet meer
+ * zodra de school een nieuw voorstel stuurt.
+ */
+Route::middleware(['signed', 'throttle:30,1'])->group(function () {
+    Route::get('voorstel/{enrollment}/{voorstel}', [ProposalController::class, 'show'])->name('proposal.show');
+    Route::post('voorstel/{enrollment}/{voorstel}', [ProposalController::class, 'answer'])->name('proposal.answer');
 });
 
 /*

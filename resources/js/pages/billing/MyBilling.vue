@@ -4,7 +4,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { type PageMeta } from '@/types/pagination';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { CreditCard, Receipt } from 'lucide-vue-next';
+import { CreditCard, FileText, Receipt } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 defineProps<{
@@ -52,6 +52,7 @@ defineProps<{
         offline: boolean;
         method_value: string | null;
         cash_at_training: boolean;
+        invoices: { id: number; number: string; is_credit: boolean }[];
     }[];
     /** Per 24; oudere betalingen komen erbij met "Oudere betalingen tonen". */
     paymentsPage: PageMeta;
@@ -114,7 +115,11 @@ const kleurVoor = (status: string) => {
         <div class="mx-auto w-full max-w-2xl p-4">
             <h1 class="text-2xl font-semibold tracking-tight">Mijn abonnement</h1>
 
-            <div v-if="fouten.length" class="mt-4 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
+            <div
+                v-if="fouten.length"
+                class="mt-4 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+                role="alert"
+            >
                 <p v-for="fout in fouten" :key="fout">{{ fout }}</p>
             </div>
             <p class="mt-1 text-sm text-muted-foreground">Wat je betaalt en wat er nog openstaat.</p>
@@ -219,6 +224,15 @@ const kleurVoor = (status: string) => {
                                 <template v-if="betaling.paid_at">betaald {{ betaling.paid_at }}</template>
                                 <template v-else>vervalt {{ betaling.due_on }}</template>
                             </p>
+                            <a
+                                v-for="factuur in betaling.invoices"
+                                :key="factuur.id"
+                                :href="'/facturen/' + factuur.id"
+                                class="tabular mr-4 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-primary underline underline-offset-4"
+                            >
+                                <FileText class="size-3.5" />
+                                {{ factuur.is_credit ? 'Creditfactuur' : 'Factuur' }} {{ factuur.number }}
+                            </a>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2 sm:contents">
@@ -229,7 +243,13 @@ const kleurVoor = (status: string) => {
                             </span>
 
                             <p v-if="betaling.offline && betaling.status !== 'paid'" class="shrink-0 text-xs text-muted-foreground">
-                                {{ betaling.method_value === 'cash' ? (betaling.cash_at_training ? 'Contant bij de training' : 'Contant bij de school') : 'Via overboeking' }}
+                                {{
+                                    betaling.method_value === 'cash'
+                                        ? betaling.cash_at_training
+                                            ? 'Contant bij de training'
+                                            : 'Contant bij de school'
+                                        : 'Via overboeking'
+                                }}
                             </p>
 
                             <button

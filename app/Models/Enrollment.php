@@ -63,6 +63,8 @@ class Enrollment extends Model
             'handled_at' => 'datetime',
             // Met de medische bijzonderheden van het kind erin: versleuteld.
             'details' => 'encrypted:array',
+            // Het tegenvoorstel van de school; zie ProposePrivateTraining.
+            'proposal' => 'array',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'refund_cents' => 'integer',

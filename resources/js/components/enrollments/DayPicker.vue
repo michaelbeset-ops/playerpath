@@ -9,7 +9,15 @@ import { computed, ref } from 'vue';
  * Datums gaan als 'jjjj-mm-dd' en worden met de hand opgebouwd; via
  * toISOString() schuift een dag in onze tijdzone een dag terug.
  */
-const props = withDefaults(defineProps<{ max?: number; months?: number }>(), { max: 10, months: 6 });
+const props = withDefaults(
+    defineProps<{
+        max?: number;
+        months?: number;
+        /** Tot en met deze dag te kiezen (jjjj-mm-dd); leeg is geen grens. */
+        until?: string | null;
+    }>(),
+    { max: 10, months: 6, until: null },
+);
 const gekozen = defineModel<string[]>({ required: true });
 
 const vandaag = new Date();
@@ -30,10 +38,17 @@ const dagen = computed(() => {
         return {
             waarde,
             nummer: i + 1,
-            voorbij: waarde < vandaagIso,
+            voorbij: waarde < vandaagIso || (props.until !== null && waarde > props.until),
             naam: datum.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }),
         };
     });
+});
+
+// Verder bladeren dan de laatste maand waarin iets te kiezen valt heeft geen zin.
+const laatsteMaand = computed(() => {
+    if (props.until === null) return props.months - 1;
+    const [jaar, maand] = props.until.split('-').map(Number);
+    return Math.min(props.months - 1, (jaar - vandaag.getFullYear()) * 12 + maand - 1 - vandaag.getMonth());
 });
 
 const isGekozen = (waarde: string) => gekozen.value.includes(waarde);
@@ -61,7 +76,7 @@ const weekdagen = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
             <p class="font-medium first-letter:uppercase" aria-live="polite">{{ titel }}</p>
             <button
                 type="button"
-                :disabled="verschuiving >= months - 1"
+                :disabled="verschuiving >= laatsteMaand"
                 class="inline-flex size-11 items-center justify-center rounded-lg border border-border transition hover:border-primary disabled:opacity-30"
                 aria-label="Volgende maand"
                 @click="verschuiving++"

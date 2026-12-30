@@ -103,6 +103,9 @@ class SendPaymentReminders extends Command
                         // hierboven hun eigen herinneringen met een eind; die kregen
                         // er ook nog deze bij, elke twee weken, zonder eind.
                         ->where('status', PaymentStatus::Open->value)
+                        // Een training die je na afloop betaalt en waar nog niet
+                        // om gevraagd is: daar valt niets te herinneren.
+                        ->requested()
                         // Contant bij de training: dat rekent de ouder ter plaatse
                         // af, daar hoort geen aanmaning bij.
                         ->whereNot(fn ($q) => $q->whereNotNull('training_enrollment_id')->where('method', 'cash'))

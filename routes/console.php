@@ -12,6 +12,10 @@ Artisan::command('inspire', function () {
 // burgerlijk tijdstip: een betaalmail om drie uur 's nachts leest niemand.
 Schedule::command('payments:remind')->dailyAt('09:00')->withoutOverlapping()->onOneServer();
 
+// Privétrainingen die net afgelopen zijn: het betaalverzoek met de factuur.
+// Elke tien minuten, zodat het er is terwijl de klant nog naar huis rijdt.
+Schedule::command('payments:request')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+
 // De facturenloop. Dagelijks, want abonnementen beginnen op verschillende
 // dagen van de maand; de loop is idempotent en maakt nooit twee keer dezelfde
 // rekening. Vóór de herinneringen, zodat een verse rekening niet meteen als

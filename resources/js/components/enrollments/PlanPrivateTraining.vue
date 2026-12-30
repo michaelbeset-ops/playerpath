@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
+import { eindtijdSchuiftMee } from '@/lib/tijd';
 import { useForm } from '@inertiajs/vue3';
-import { CalendarPlus, LoaderCircle } from 'lucide-vue-next';
-import { watch } from 'vue';
+import { CalendarPlus, LoaderCircle, Send } from 'lucide-vue-next';
 
 /**
  * Een aangevraagde privétraining in de agenda zetten, met wat er met de ouder
  * is afgesproken. Staat in de aanvraag zelf, naast het telefoonnummer: dat
  * scherm heb je open terwijl je belt.
+ *
+ * Niet gebeld? Dan gaat hetzelfde moment als voorstel naar de ouder, en staat
+ * de training pas vast als die akkoord geeft.
  */
 const props = defineProps<{
     enrollment: {
@@ -16,8 +19,11 @@ const props = defineProps<{
         order_status: string | null;
         status: string;
         location_id: number | null;
+        pay_after: boolean;
         preferred: { dates: { value: string; label: string; past: boolean }[]; dayparts: string | null } | null;
     };
+    /** Voorstellen in plaats van meteen inplannen. */
+    proposal?: boolean;
     trainers: { id: number; name: string }[];
     locations: { id: number; name: string }[];
 }>();
@@ -33,23 +39,13 @@ const form = useForm({
     // Eén trainer: dan valt er niets te kiezen. Anders kiest de school bewust.
     user_id: props.trainers.length === 1 ? props.trainers[0].id : (null as number | null),
     location_id: props.locations.some((l) => l.id === props.enrollment.location_id) ? props.enrollment.location_id : (null as number | null),
+    message: '',
 });
 
-// De eindtijd schuift mee met de begintijd, zodat de duur gelijk blijft.
-const minuten = (tijd: string) => Number(tijd.slice(0, 2)) * 60 + Number(tijd.slice(3, 5));
-
-watch(
-    () => form.starts_at,
-    (nieuw, oud) => {
-        if (!nieuw || !oud || !form.ends_at) return;
-        const eind = minuten(nieuw) + minuten(form.ends_at) - minuten(oud);
-        if (eind <= minuten(nieuw) || eind >= 24 * 60) return;
-        form.ends_at = String(Math.floor(eind / 60)).padStart(2, '0') + ':' + String(eind % 60).padStart(2, '0');
-    },
-);
+eindtijdSchuiftMee(form);
 
 const planIn = () =>
-    form.post('/enrollments/' + props.enrollment.id + '/inplannen', {
+    form.post('/enrollments/' + props.enrollment.id + (props.proposal ? '/voorstel' : '/inplannen'), {
         preserveScroll: true,
         onSuccess: () => emit('close'),
     });
@@ -60,7 +56,7 @@ const id = (naam: string) => naam + '_' + props.enrollment.id;
 
 <template>
     <form class="grid gap-3 rounded-lg border border-border bg-background p-3 sm:p-4" @submit.prevent="planIn">
-        <p class="font-medium">Wat heb je afgesproken?</p>
+        <p class="font-medium">{{ proposal ? 'Welk moment stel je voor?' : 'Wat heb je afgesproken?' }}</p>
 
         <div>
             <label :for="id('datum')" class="block text-sm font-medium">Datum</label>
@@ -114,10 +110,28 @@ const id = (naam: string) => naam + '_' + props.enrollment.id;
             </div>
         </div>
 
-        <p class="text-sm text-muted-foreground">
+        <div v-if="proposal">
+            <label :for="id('bericht')" class="block text-sm font-medium">Bericht erbij <span class="text-muted-foreground">(optioneel)</span></label>
+            <textarea
+                :id="id('bericht')"
+                v-model="form.message"
+                rows="2"
+                class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-base outline-none focus:border-primary"
+            ></textarea>
+            <InputError :message="form.errors.message" />
+        </div>
+
+        <p v-if="proposal" class="text-sm text-muted-foreground">
+            De ouder krijgt een e-mail en zegt met één tik ja of nee. Bij een ja staat de training vanzelf in de agenda.
+        </p>
+        <p v-else class="text-sm text-muted-foreground">
             De training komt in de agenda en de ouder krijgt bericht met datum en tijd<template
                 v-if="enrollment.status === 'awaiting_approval' && enrollment.order_total"
-                >, plus het betaalverzoek van {{ enrollment.order_total }}</template
+                >{{
+                    enrollment.pay_after
+                        ? '. Het betaalverzoek van ' + enrollment.order_total + ' gaat na de training uit'
+                        : ', plus het betaalverzoek van ' + enrollment.order_total
+                }}</template
             >.
         </p>
 
@@ -128,8 +142,8 @@ const id = (naam: string) => naam + '_' + props.enrollment.id;
                 class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
             >
                 <LoaderCircle v-if="form.processing" class="size-4 animate-spin" />
-                <CalendarPlus v-else class="size-4" />
-                In de agenda zetten
+                <component :is="proposal ? Send : CalendarPlus" v-else class="size-4" />
+                {{ proposal ? 'Voorstel sturen' : 'In de agenda zetten' }}
             </button>
             <button
                 type="button"

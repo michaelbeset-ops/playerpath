@@ -2061,6 +2061,43 @@ momenten neerzetten mag, hoeft niet.
 - Annuleren haalt een training die nog moet komen uit de agenda, en het
   restitutiebeleid rekent met de dag van de afspraak (`startsOn()`).
 
+#### Een school die vooral privétraining geeft
+
+Instellingen per school (`EnrollmentSettings::privateLessons()`, scherm
+`/instellingen/privetraining`), standaard zoals het altijd werkte. De knop "Vul
+dit voor mij in" zet ze in één keer goed voor een privétrainer.
+
+- **Zelf inplannen** (`/privetraining/inplannen`, `PlanPrivateLessons`): klant
+  kiezen of ter plekke aanmaken, eventueel een reeks weken. Elke week is een los
+  moment met een eigen training en rekening; er gaat één bericht uit. Overlap
+  wordt gemeld (`AgendaCheck`), niet geblokkeerd: de school beslist.
+- **Betalen na de training** (`pay_after`, `PrivateLessonBilling`): de rekening
+  bestaat meteen, maar de klant ziet hem pas als `payments:request` erom vraagt
+  (elke tien minuten, `requested_at`). Tot die tijd volgt hij de agenda:
+  verzetten schuift de vervaldag, afzeggen laat hem vervallen. **Elke lijst of
+  som met openstaande rekeningen gebruikt `Payment::requested()`**, anders staat
+  er een achterstand die er niet is.
+- **Een voorstel is geen afspraak** (`ProposePrivateTraining`,
+  `enrollments.proposal`): de klant antwoordt via een ondertekende link zonder
+  inlog. Pas bij een ja komt de training in de agenda, en alleen als het moment
+  dan nog vrij is. Een nieuw voorstel maakt de vorige link dood.
+- **Zonder account** (`users.is_guest`): een klant met een wachtwoord dat niemand
+  kent. Kiest hij later een wachtwoord, dan is het een gewoon account. Een adres
+  met een echt account vraagt altijd om inloggen.
+- **Vaste klant** (`players.is_regular`): mag verder vooruit kiezen dan een
+  nieuwe. De grens geldt voor wat de klant zelf kiest, nooit voor de school.
+
+#### Facturen
+
+`Support\Invoices\InvoiceBook` is de enige plek die facturen opmaakt. Standaard
+uit; de school vult eerst haar gegevens in (`/facturen/instellingen`).
+
+- **Doorlopend genummerd per jaar, nooit verwijderen of wijzigen.** Terugdraaien
+  is een creditfactuur. Klant, verkoper en bedrag zijn overgenomen op het moment
+  van opmaken.
+- **Eén geldige factuur per rekening**, opgemaakt bij het betaalverzoek of zodra
+  er betaald is (`Payment::booted`).
+
 **Een maandbedrag bij een blok stopt standaard op de einddatum**
 (`products.stops_at_end`). Een blok van zes weken dat na afloop blijft
 doorschrijven is precies waar een ouder boos over wordt; een school die

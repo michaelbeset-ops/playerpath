@@ -23,6 +23,7 @@ class ExportRegistry
         EffortExport::class,
         CourseProgressExport::class,
         FinancialExport::class,
+        InvoicesExport::class,
     ];
 
     /**

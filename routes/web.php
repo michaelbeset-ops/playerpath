@@ -13,6 +13,8 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Players\BadgeSettingsController;
 use App\Http\Controllers\Players\BirthdayController;
 use App\Http\Controllers\Players\PlayerDataController;
+use App\Http\Controllers\PrivateLessons\PrivateLessonController;
+use App\Http\Controllers\PrivateLessons\PrivateLessonSettingsController;
 use App\Http\Controllers\Pwa\ManifestController;
 use App\Http\Controllers\Schools\CardSettingsController;
 use App\Http\Controllers\Schools\EnrollmentSettingsController;
@@ -82,6 +84,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('mijlpalen', [BadgeSettingsController::class, 'update'])->name('badges.update');
 
     // Fase 11: eigen logo en kleur. Alleen de eigenaar.
+    // Privétraining: wie plant in, hoe ver vooruit, wanneer betaald. Van de eigenaar.
+    Route::get('instellingen/privetraining', [PrivateLessonSettingsController::class, 'edit'])->name('private-lessons.settings');
+    Route::post('instellingen/privetraining', [PrivateLessonSettingsController::class, 'update'])->name('private-lessons.settings.update');
+    Route::patch('players/{player}/vaste-klant', [PrivateLessonController::class, 'regular'])->name('players.regular');
+
     // Het seizoen: begin, eind, weken; en nu afsluiten. Van de eigenaar.
     Route::get('seizoen', [SeasonController::class, 'edit'])->name('season.edit');
     Route::post('seizoen', [SeasonController::class, 'update'])->name('season.update');

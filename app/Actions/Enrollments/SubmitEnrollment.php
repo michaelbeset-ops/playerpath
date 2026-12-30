@@ -3,6 +3,7 @@
 namespace App\Actions\Enrollments;
 
 use App\Actions\Offerings\JoinOffering;
+use App\Actions\PrivateLessons\CreateCustomer;
 use App\Enums\EnrollmentStatus;
 use App\Enums\ParticipationStatus;
 use App\Enums\PlayerPosition;
@@ -61,6 +62,7 @@ class SubmitEnrollment
         protected OrderWriter $orders,
         protected ConfirmEnrollment $bevestig,
         protected JoinOffering $deelname,
+        protected CreateCustomer $klant,
     ) {}
 
     /**
@@ -207,6 +209,19 @@ class SubmitEnrollment
     {
         $bestaand = User::where('email', $gegevens['email'])->first();
 
+        // Een aanvraag zonder account (de controller bepaalt of dat mag). Wie
+        // dat eerder ook al deed is dezelfde klant; een echt account niet, dat
+        // vraagt altijd om inloggen.
+        if (blank($gegevens['password'] ?? null)) {
+            if ($bestaand === null) {
+                return $this->klant->guest($gegevens['name'], $gegevens['email']);
+            }
+
+            if ($bestaand->is_guest && $bestaand->school_id === app(Tenancy::class)->id() && $bestaand->deactivated_at === null) {
+                return $bestaand;
+            }
+        }
+
         if ($bestaand !== null) {
             // Zonder inloggen mag je geen bestaand account gebruiken: anders
             // schrijft iemand een kind in op andermans naam.
@@ -249,6 +264,20 @@ class SubmitEnrollment
             $speler = $ouder->children()->findOrFail($kind['player_id']);
 
             return $speler;
+        }
+
+        // Een klant zonder account kiest geen kind uit een lijst; vraagt hij
+        // nog eens voor hetzelfde kind, dan is dat geen tweede speler.
+        if ($ouder->is_guest) {
+            $bekend = $ouder->children()
+                ->whereRaw('lower(first_name) = ?', [mb_strtolower($kind['first_name'])])
+                ->whereRaw('lower(last_name) = ?', [mb_strtolower($kind['last_name'])])
+                ->whereDate('date_of_birth', $kind['date_of_birth'])
+                ->first();
+
+            if ($bekend !== null) {
+                return $bekend;
+            }
         }
 
         $speler = Player::create([

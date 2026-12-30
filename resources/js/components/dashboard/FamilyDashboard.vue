@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Avatar from '@/components/Avatar.vue';
+import CallButton from '@/components/CallButton.vue';
 import AttentionPanel, { type AandachtItem } from '@/components/dashboard/AttentionPanel.vue';
 import GradeChip from '@/components/GradeChip.vue';
 import { useFeatures } from '@/composables/useFeatures';
@@ -25,8 +26,10 @@ withDefaults(
         upcoming: FamilyTraining[];
         offerings: FamilyAanbod[];
         messages: FamilyBericht[];
+        /** De belknop, als de school die aanzette. */
+        callPhone?: string | null;
     }>(),
-    { attention: () => [] },
+    { attention: () => [], callPhone: null },
 );
 
 const levelRand: Record<string, string> = {
@@ -44,6 +47,7 @@ const { ontwikkeling } = useFeatures();
 // spelerskaarten heeft. "Mijn kind" over jezelf slaat nergens op, en zonder
 // kaart staat er verder niets in: dan laten we het blok weg.
 const page = usePage();
+const schoolNaam = computed(() => (page.props as { school?: { name?: string } | null }).school?.name ?? 'de school');
 const alleenSpeler = computed(() => {
     const rollen: string[] = (page.props as { auth?: { roles?: string[] } }).auth?.roles ?? [];
     return rollen.includes('speler') && !rollen.includes('ouder');
@@ -55,7 +59,7 @@ const alleenSpeler = computed(() => {
          lege blokken laten we weg (dat is de regel), maar een scherm zonder
          iets is geen scherm - dan staat er één regel die zegt wat er komt. -->
     <div
-        v-if="!attention.length && !upcoming.length && !children.length && !offerings.length && !messages.length"
+        v-if="!attention.length && !upcoming.length && !children.length && !offerings.length && !messages.length && !callPhone"
         class="rounded-2xl border border-border bg-card p-6 text-center shadow-sm"
     >
         <CalendarDays class="mx-auto size-7 text-muted-foreground" />
@@ -69,6 +73,8 @@ const alleenSpeler = computed(() => {
     <div v-else class="space-y-6" data-tour="family">
         <!-- 0. Wat er nu van je gevraagd wordt. Leeg is weg: geen "alles loopt". -->
         <AttentionPanel v-if="attention.length" :items="attention" />
+
+        <CallButton v-if="callPhone" :phone="callPhone" :name="schoolNaam" />
 
         <!-- 1. Binnenkort: wanneer moet je waar zijn. Het scherm opent hiermee. -->
         <section>

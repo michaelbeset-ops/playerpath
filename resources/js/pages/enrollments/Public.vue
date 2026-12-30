@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import CallButton from '@/components/CallButton.vue';
 import DayPicker from '@/components/enrollments/DayPicker.vue';
 import InputError from '@/components/InputError.vue';
 import { Head, useForm } from '@inertiajs/vue3';
@@ -89,11 +90,22 @@ const props = defineProps<{
             waitlist: boolean;
             notice_months: number;
         };
+        /** Een aanvraag voor een privétraining, zoals de school hem heeft ingesteld. */
+        request: { guest: boolean; pay_after: boolean; until: string | null };
+        phone: string | null;
         paymentMethods: { value: string; label: string; hint: string; subscription_only: boolean }[];
         positions: Record<string, string>;
     };
     loginUrl: string;
-    submitted: { status: string; is_request: boolean; names: string; new_account: boolean; total: string | null; offline: boolean } | null;
+    submitted: {
+        status: string;
+        is_request: boolean;
+        pay_after?: boolean;
+        names: string;
+        new_account: boolean;
+        total: string | null;
+        offline: boolean;
+    } | null;
 }>();
 
 const ingelogd = computed(() => props.config.guardian !== null);
@@ -139,6 +151,10 @@ type Stap = 'aanbod' | 'kinderen' | 'jij' | 'toestemming' | 'betalen' | 'overzic
 
 const gekozen = computed(() => props.products.find((p) => p.id === form.children[0]?.product_id) ?? null);
 const isAanvraag = computed(() => gekozen.value?.is_request ?? false);
+// Eén training aanvragen kan zonder account, als de school dat goed vindt.
+const zonderAccount = computed(() => isAanvraag.value && !ingelogd.value && props.config.request.guest);
+// Betaal je na de training, dan valt er bij het aanvragen niets te kiezen.
+const achteraf = computed(() => isAanvraag.value && props.config.request.pay_after);
 
 const stappen = computed<Stap[]>(() => {
     const lijst: Stap[] = ['aanbod', 'kinderen'];
@@ -207,7 +223,12 @@ const kanVerder = computed(() => {
                 (!isAanvraag.value || (form.preferred_dates.length > 0 && (!ingelogd.value || !!form.guardian_phone)))
             );
         case 'jij':
-            return !!(form.guardian_name && form.guardian_email && form.password.length >= 8 && (!isAanvraag.value || form.guardian_phone));
+            return !!(
+                form.guardian_name &&
+                form.guardian_email &&
+                (zonderAccount.value || form.password.length >= 8) &&
+                (!isAanvraag.value || form.guardian_phone)
+            );
         case 'toestemming':
             return props.config.consents.filter((c) => c.required).every((c) => form.consents.includes(c.key));
         case 'betalen':
@@ -256,7 +277,9 @@ const verplichtVeld = (veld: string) => props.config.fields[veld] === 'required'
 
 /* ---------- Betalen ---------- */
 
-const betaalmethoden = computed(() => props.config.paymentMethods.filter((m) => !m.subscription_only || gekozen.value?.is_subscription));
+const betaalmethoden = computed(() =>
+    achteraf.value ? [] : props.config.paymentMethods.filter((m) => !m.subscription_only || gekozen.value?.is_subscription),
+);
 
 watch(betaalmethoden, (lijst) => {
     if (!lijst.some((m) => m.value === form.payment_method)) {
@@ -334,7 +357,10 @@ const betaalregel = computed(() => {
     }
 
     if (isAanvraag.value) {
-        return 'De school neemt contact met je op om een moment af te spreken. Je betaalt pas als de training is ingepland.';
+        return (
+            'De school neemt contact met je op om een moment af te spreken. Je betaalt pas ' +
+            (achteraf.value ? 'na de training.' : 'als de training is ingepland.')
+        );
     }
 
     if (overzicht.value && overzicht.value.total_cents === 0) {
@@ -359,6 +385,8 @@ const verstuur = () =>
         .transform((gegevens) => ({
             ...gegevens,
             children: kinderVoorServer(),
+            password: zonderAccount.value ? null : gegevens.password,
+            payment_method: achteraf.value ? null : gegevens.payment_method,
             // Wat niet gevraagd is gaat ook niet mee.
             consents: isAanvraag.value ? [] : gegevens.consents,
             preferred_dates: isAanvraag.value ? gegevens.preferred_dates : [],
@@ -456,7 +484,8 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                 <template v-else-if="submitted.is_request">
                     <p class="mt-3 font-semibold">Je aanvraag voor {{ submitted.names }} is binnen</p>
                     <p class="mt-1 text-sm text-muted-foreground">
-                        De school neemt contact met je op om een moment af te spreken. Je betaalt pas als de training is ingepland.
+                        De school neemt contact met je op om een moment af te spreken. Je betaalt pas
+                        {{ submitted.pay_after ? 'na de training' : 'als de training is ingepland' }}.
                     </p>
                 </template>
                 <template v-else-if="submitted.status === 'awaiting_approval'">
@@ -495,7 +524,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                     Terug naar het dashboard
                 </a>
                 <a
-                    v-else-if="!submitted.new_account"
+                    v-else-if="!submitted.new_account && !(submitted.is_request && config.request.guest)"
                     :href="loginUrl"
                     :target="ingesloten ? '_blank' : undefined"
                     class="mt-5 inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
@@ -517,7 +546,9 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                         ></li>
                     </ol>
                 </div>
-                <h1 class="mt-2 text-2xl font-semibold tracking-tight">{{ titels[stap] }}</h1>
+                <h1 class="mt-2 text-2xl font-semibold tracking-tight">
+                    {{ stap === 'betalen' && achteraf ? 'Nog iets te melden?' : titels[stap] }}
+                </h1>
 
                 <p
                     v-if="fout('guardian_email') && stap !== 'jij'"
@@ -595,6 +626,8 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                             </p>
                         </div>
                     </button>
+
+                    <CallButton v-if="config.phone" :phone="config.phone" :name="enrollSchool.name" />
                 </div>
 
                 <!-- ================= 2. Kinderen ================= -->
@@ -718,7 +751,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                             <p class="mt-1 text-xs text-muted-foreground">
                                 Tik alle dagen aan die kunnen. De school neemt contact met je op en kiest samen met jou het moment.
                             </p>
-                            <DayPicker v-model="form.preferred_dates" class="mt-3" />
+                            <DayPicker v-model="form.preferred_dates" class="mt-3" :until="config.request.until" />
                             <InputError :message="voorkeurFout" />
                         </div>
                         <fieldset>
@@ -766,7 +799,13 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
 
                 <!-- ================= 3. Jij ================= -->
                 <div v-else-if="stap === 'jij'" class="mt-5 space-y-4">
-                    <p class="text-sm text-muted-foreground">
+                    <p v-if="zonderAccount" class="text-sm text-muted-foreground">
+                        Je hoeft geen account te maken; we gebruiken dit alleen om de training af te spreken. Heb je al een account?
+                        <a :href="loginUrl" :target="ingesloten ? '_blank' : undefined" class="font-medium text-primary underline underline-offset-4"
+                            >Inloggen</a
+                        >
+                    </p>
+                    <p v-else class="text-sm text-muted-foreground">
                         Hiermee maak je een account aan, zodat je straks de trainingen, de spelerskaart en je betalingen ziet. Al een account?
                         <a :href="loginUrl" :target="ingesloten ? '_blank' : undefined" class="font-medium text-primary underline underline-offset-4"
                             >Inloggen</a
@@ -828,7 +867,7 @@ const invoer = 'h-11 w-full rounded-lg border border-input bg-background px-3 te
                                 <option value="verzorger">Verzorger</option>
                             </select>
                         </div>
-                        <div>
+                        <div v-if="!zonderAccount">
                             <label for="password" class="block text-sm font-medium">Kies een wachtwoord</label>
                             <input id="password" v-model="form.password" type="password" autocomplete="new-password" :class="'mt-1 ' + invoer" />
                             <p class="mt-1 text-xs text-muted-foreground">Minstens 10 tekens, met letters en cijfers.</p>

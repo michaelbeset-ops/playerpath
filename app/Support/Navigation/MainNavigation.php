@@ -2,12 +2,13 @@
 
 namespace App\Support\Navigation;
 
-use App\Support\Rating\RatingSettings;
 use App\Enums\Feature;
+use App\Enums\ProductType;
 use App\Models\Announcement;
 use App\Models\AvailabilityException;
 use App\Models\Enrollment;
 use App\Models\Group;
+use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\Payment;
 use App\Models\Player;
@@ -17,6 +18,7 @@ use App\Models\Subscription;
 use App\Models\Training;
 use App\Models\User;
 use App\Support\Features\Features;
+use App\Support\Rating\RatingSettings;
 
 /**
  * Het hoofdmenu, bepaald door wat je mag.
@@ -84,6 +86,8 @@ class MainNavigation
                 'title' => 'Agenda', 'icon' => 'trainings', 'items' => [
                     ['title' => 'Kalender', 'href' => '/calendar', 'icon' => 'calendar', 'allowed' => $user->can('viewAny', Training::class), 'feature' => Feature::Kalender],
                     ['title' => 'Trainingen', 'href' => '/trainings', 'icon' => 'trainings', 'allowed' => $user->can('viewAny', Training::class)],
+                    // Alleen bij scholen die privétraining verkopen; anders is het een dode knop.
+                    ['title' => 'Privétraining inplannen', 'href' => '/privetraining/inplannen', 'icon' => 'calendar', 'allowed' => $user->isEigenaar() && Product::where('type', ProductType::Privetraining->value)->where('is_active', true)->exists(), 'feature' => Feature::Betalingen],
                     // Alleen voor wie zelf voor de groep staat; een ouder heeft
                     // geen "mijn" trainingen.
                     ['title' => 'Mijn trainingen', 'href' => '/trainings/mijn', 'icon' => 'trainings', 'allowed' => $user->isTrainer() || $user->isEigenaar()],
@@ -110,6 +114,7 @@ class MainNavigation
             [
                 'title' => 'Financiën', 'icon' => 'payments', 'items' => [
                     ['title' => 'Betalingen', 'href' => '/payments', 'icon' => 'payments', 'allowed' => $user->can('viewAny', Payment::class), 'feature' => Feature::Betalingen],
+                    ['title' => 'Facturen', 'href' => '/facturen', 'icon' => 'invoices', 'allowed' => $user->can('viewAny', Invoice::class), 'feature' => Feature::Betalingen],
                     ['title' => 'Abonnementen', 'href' => '/subscriptions', 'icon' => 'subscriptions', 'allowed' => $user->can('viewAny', Subscription::class), 'feature' => Feature::Betalingen],
                     ['title' => 'Aanbod', 'href' => '/aanbod', 'icon' => 'products', 'allowed' => $user->can('viewAny', Product::class), 'feature' => Feature::Betalingen],
                     ['title' => 'Overzichten', 'href' => '/exports', 'icon' => 'exports', 'allowed' => $user->isEigenaar(), 'feature' => Feature::Exports],
@@ -140,6 +145,7 @@ class MainNavigation
                     ['title' => 'Beschikbaarheid team', 'href' => '/personeel/beschikbaarheid', 'icon' => 'availability', 'allowed' => $user->can('viewTeam', AvailabilityException::class)],
                     ['title' => 'Locaties', 'href' => '/locaties', 'icon' => 'locations', 'allowed' => $user->can('viewAny', Location::class)],
                     ['title' => 'Inschrijven en betalen', 'href' => '/instellingen/inschrijven', 'icon' => 'enrollments', 'allowed' => $user->isEigenaar()],
+                    ['title' => 'Privétraining', 'href' => '/instellingen/privetraining', 'icon' => 'trainings', 'allowed' => $user->isEigenaar()],
                     ['title' => 'Seizoen', 'href' => '/seizoen', 'icon' => 'calendar', 'allowed' => $user->isEigenaar()],
                     ['title' => 'Huisstijl', 'href' => '/branding', 'icon' => 'branding', 'allowed' => $user->isEigenaar()],
                     ['title' => 'Verantwoording', 'href' => '/verantwoording', 'icon' => 'accountability', 'allowed' => $user->isEigenaar()],
@@ -215,7 +221,7 @@ class MainNavigation
     {
         $spelers = $user->visiblePlayerIds();
 
-        return $spelers === [] ? 0 : Payment::whereIn('player_id', $spelers)->outstanding()->count();
+        return $spelers === [] ? 0 : Payment::whereIn('player_id', $spelers)->outstanding()->requested()->count();
     }
 
     protected function mag(array $item): bool

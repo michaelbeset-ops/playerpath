@@ -36,9 +36,9 @@ class BillingOverview
 
         $betaaldDezeMaand = (int) $ontvangen->sum('amount_cents');
 
-        $openstaand = (int) Payment::outstanding()->sum('amount_cents');
+        $openstaand = (int) Payment::outstanding()->requested()->sum('amount_cents');
 
-        $achterstallig = Payment::where('status', PaymentStatus::Open->value)
+        $achterstallig = Payment::requested()->where('status', PaymentStatus::Open->value)
             ->where('due_on', '<', now()->toDateString());
 
         $abonnementen = Subscription::active()->get(['amount_cents', 'interval']);
@@ -53,7 +53,7 @@ class BillingOverview
 
             'outstanding' => Money::format($openstaand),
             'outstandingCents' => $openstaand,
-            'outstandingCount' => Payment::outstanding()->count(),
+            'outstandingCount' => Payment::outstanding()->requested()->count(),
 
             'overdueCount' => (clone $achterstallig)->count(),
             'overdue' => Money::format((int) (clone $achterstallig)->sum('amount_cents')),

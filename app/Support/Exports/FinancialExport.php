@@ -187,6 +187,7 @@ class FinancialExport implements WorkbookExport
     protected function openstaand(): iterable
     {
         $rijen = Payment::outstanding()
+            ->requested()
             ->with('player.guardians')
             ->orderBy('due_on')
             ->get();

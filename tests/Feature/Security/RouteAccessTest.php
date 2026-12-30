@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Enrollment;
 use App\Models\Goal;
 use App\Models\Group;
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Product;
@@ -37,6 +38,8 @@ class RouteAccessTest extends TestCase
         'players.shared', 'players.child', 'invitations.accept', 'invitations.activate',
         'enroll.subdomain', 'enroll.show', 'enroll.store', 'enroll.preview',
         'public-pay.show', 'public-pay.pay', 'public-pay.return', 'demo-pay.show', 'demo-pay.complete',
+        // Ondertekend, met de sleutel van het voorstel erin.
+        'proposal.show', 'proposal.answer',
         'webhooks.mollie',
         // Van Laravel zelf: ondertekend, of zonder inhoud.
         'storage.local', 'storage.local.upload',
@@ -70,6 +73,10 @@ class RouteAccessTest extends TestCase
             'payment' => Payment::factory()->create()->id,
             'subscription' => Subscription::factory()->create()->id,
             'enrollment' => Enrollment::factory()->create()->id,
+            'invoice' => Invoice::create([
+                'number' => '2026-0001', 'year' => 2026, 'sequence' => 1, 'customer_name' => 'Iemand', 'description' => 'Training',
+                'amount_cents' => 6000, 'vat_rate' => 21, 'seller' => [], 'issued_on' => '2026-09-01',
+            ])->id,
             'goal' => Goal::factory()->create()->id,
             'user' => User::factory()->for($ander)->create()->id,
         ]);

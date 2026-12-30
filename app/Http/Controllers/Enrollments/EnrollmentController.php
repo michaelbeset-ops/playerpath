@@ -6,6 +6,7 @@ use App\Actions\Enrollments\ApproveEnrollment;
 use App\Actions\Enrollments\CancelEnrollment;
 use App\Actions\Enrollments\DeclineEnrollment;
 use App\Actions\Enrollments\PlanPrivateTraining;
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Enums\EnrollmentStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -73,6 +74,8 @@ class EnrollmentController extends Controller
             ->pluck('id')
             ->all();
 
+        $achteraf = PrivateLessonBilling::paysAfter($request->user()->school);
+
         $vorm = fn (Enrollment $e) => [
             'id' => $e->id,
             'child_name' => $e->child_name,
@@ -112,6 +115,12 @@ class EnrollmentController extends Controller
                 || ($e->status === EnrollmentStatus::AwaitingApproval && ! $e->isPrivateRequest()),
             'can_plan' => $e->canBePlanned(),
             'location_id' => $e->product?->location_id,
+            'proposal' => $e->proposal === null || ! $e->canBePlanned() ? null : [
+                'when' => CarbonImmutable::parse($e->proposal['starts_at'])->translatedFormat('l j F \o\m H:i'),
+                'status' => $e->proposal['status'],
+                'reply' => $e->proposal['reply'],
+            ],
+            'pay_after' => $achteraf,
             'planned' => ($training = $e->isPrivateRequest() ? $e->plannedTraining() : null) === null ? null : [
                 'id' => $training->id,
                 'when' => $training->starts_at->translatedFormat('l j F').' · '.$training->starts_at->format('H:i').' – '.$training->ends_at->format('H:i'),

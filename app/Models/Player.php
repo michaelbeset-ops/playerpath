@@ -35,6 +35,7 @@ class Player extends Model
         'position',
         'shirt_number',
         'is_active',
+        'is_regular',
     ];
 
     /**
@@ -48,6 +49,7 @@ class Player extends Model
             'date_of_birth' => 'date',
             'position' => PlayerPosition::class,
             'is_active' => 'boolean',
+            'is_regular' => 'boolean',
             'category_ratings' => 'array',
             'overall_rating' => 'integer',
             'rated_at' => 'datetime',

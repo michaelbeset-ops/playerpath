@@ -2,13 +2,16 @@
 
 namespace App\Actions\Enrollments;
 
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Enums\EnrollmentStatus;
 use App\Models\Enrollment;
 use App\Models\Location;
+use App\Models\Payment;
 use App\Models\Slot;
 use App\Models\Training;
 use App\Models\User;
 use App\Notifications\PrivetrainingIngepland;
+use App\Support\Invoices\InvoiceBook;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -29,7 +32,11 @@ use RuntimeException;
  */
 class PlanPrivateTraining
 {
-    public function __construct(protected ApproveEnrollment $goedkeuren) {}
+    public function __construct(
+        protected ApproveEnrollment $goedkeuren,
+        protected PrivateLessonBilling $rekening,
+        protected InvoiceBook $facturen,
+    ) {}
 
     public function handle(
         Enrollment $enrollment,
@@ -86,7 +93,14 @@ class PlanPrivateTraining
             if ($vers->status === EnrollmentStatus::AwaitingApproval) {
                 // Zonder eigen mail: het bericht hieronder zegt alles in één keer.
                 $this->goedkeuren->handle($vers, $eigenaar, notify: false);
+            } else {
+                // Opnieuw ingepland: de rekening die met de vorige training verviel komt terug.
+                $this->rekening->restore($moment);
             }
+
+            // Een rekening die je vooraf betaalt krijgt meteen haar factuur.
+            $vers->order?->payments()->outstanding()->requested()->get()
+                ->each(fn (Payment $rekening) => $this->facturen->issue($rekening));
 
             return $training;
         });

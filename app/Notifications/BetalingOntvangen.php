@@ -28,12 +28,17 @@ class BetalingOntvangen extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        return $this->schoolMail($notifiable)
+        $bericht = $this->schoolMail($notifiable)
             ->subject("Betaling van {$this->bedrag()} ontvangen")
             ->greeting('Je betaling is binnen')
             ->line("Bedankt - we hebben **{$this->bedrag()}** ontvangen voor {$this->payment->description}.")
-            ->line('Je hoeft verder niets te doen.')
-            ->action('Naar je betalingen', route('billing.index'))
+            ->line('Je hoeft verder niets te doen.');
+
+        ($notifiable->is_guest ?? false)
+            ? $this->accountAanbod($bericht)
+            : $bericht->action('Naar je betalingen', route('billing.index'));
+
+        return $bericht
             ->salutation($this->schoolSalutation($notifiable));
     }
 

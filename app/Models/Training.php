@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Enums\ProductAudience;
 use App\Enums\TrainingEnrollmentStatus;
 use App\Models\Concerns\BelongsToSchool;
@@ -66,13 +67,21 @@ class Training extends Model
      */
     protected static function booted(): void
     {
-        static::deleted(fn (Training $training) => $training->overslaanInRooster($training->starts_at));
+        static::deleted(function (Training $training) {
+            $training->overslaanInRooster($training->starts_at);
+            app(PrivateLessonBilling::class)->follow($training);
+        });
 
         static::updated(function (Training $training) {
             $was = $training->getOriginal('starts_at');
 
             if ($was !== null && $training->wasChanged('starts_at') && $was->format('Y-m-d') !== $training->starts_at->format('Y-m-d')) {
                 $training->overslaanInRooster($was);
+            }
+
+            // Een privétraining die je na afloop betaalt: de rekening gaat mee.
+            if ($training->slot_id !== null && $training->wasChanged(['starts_at', 'cancelled_at'])) {
+                app(PrivateLessonBilling::class)->follow($training);
             }
         });
     }

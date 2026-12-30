@@ -2,10 +2,12 @@
 
 namespace App\Actions\Offerings;
 
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Actions\Products\SellProduct;
 use App\Models\Player;
 use App\Models\Slot;
 use App\Models\Training;
+use App\Support\Invoices\InvoiceBook;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -29,11 +31,19 @@ use RuntimeException;
  */
 class BookSlot
 {
-    public function __construct(protected SellProduct $verkoop) {}
+    public function __construct(
+        protected SellProduct $verkoop,
+        protected PrivateLessonBilling $rekening,
+        protected InvoiceBook $facturen,
+    ) {}
 
-    public function handle(Slot $slot, Player $player): Slot
+    /**
+     * @param  bool  $doorSchool  de school plant zelf in, vaak weken vooruit: de
+     *                            rekening vervalt dan op de dag van de training
+     */
+    public function handle(Slot $slot, Player $player, bool $doorSchool = false): Slot
     {
-        return DB::transaction(function () use ($slot, $player) {
+        return DB::transaction(function () use ($slot, $player, $doorSchool) {
             // Vers ophalen en op slot zetten: tussen het tonen van de lijst en
             // deze klik kan iemand anders er al geweest zijn.
             $vers = Slot::whereKey($slot->id)->lockForUpdate()->firstOrFail();
@@ -43,7 +53,7 @@ class BookSlot
             }
 
             $aanbod = $vers->product;
-            $aankoop = $aanbod->amount_cents > 0 ? $this->verkoop->handle($player, $aanbod) : null;
+            $aankoop = $aanbod->amount_cents > 0 ? $this->verkoop->handle($player, $aanbod, $doorSchool ? $vers->starts_at->copy()->startOfDay() : null) : null;
 
             $vers->forceFill([
                 'player_id' => $player->id,
@@ -56,8 +66,15 @@ class BookSlot
                 'slot_id' => $vers->id,
                 'starts_at' => $vers->starts_at,
                 'ends_at' => $vers->ends_at,
+                'location_id' => $vers->location_id,
                 'location' => $vers->location ?? $aanbod->location,
             ]);
+
+            foreach ($aankoop?->payments()->get() ?? [] as $rekening) {
+                PrivateLessonBilling::paysAfter($aanbod->school)
+                    ? $this->rekening->defer($rekening, $vers->starts_at)
+                    : $this->facturen->issue($rekening);
+            }
 
             if ($vers->user_id !== null) {
                 $training->trainers()->sync([$vers->user_id]);

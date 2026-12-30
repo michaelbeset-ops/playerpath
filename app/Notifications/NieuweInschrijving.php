@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Actions\Payments\PrivateLessonBilling;
 use App\Models\Enrollment;
 use App\Notifications\Concerns\SendsFromSchool;
 use Illuminate\Bus\Queueable;
@@ -38,7 +39,9 @@ class NieuweInschrijving extends Notification implements ShouldQueue
                 ->when($dagen !== '', fn (MailMessage $mail) => $mail->line('Dit komt uit: '.$dagen.($dagdelen === null ? '.' : ", in de {$dagdelen}.")))
                 ->line('Neem contact op om een moment af te spreken en zet de training daarna in de agenda. Telefoonnummer en e-mailadres van de ouder staan bij de aanvraag.')
                 ->action('Bekijk de aanvraag', route('enrollments.index'))
-                ->line('Er is nog niets betaald. De ouder krijgt het betaalverzoek zodra je de training inplant.')
+                ->line(PrivateLessonBilling::paysAfter($this->enrollment->school)
+                    ? 'De ouder krijgt het betaalverzoek na de training.'
+                    : 'Er is nog niets betaald. De ouder krijgt het betaalverzoek zodra je de training inplant.')
                 ->salutation($this->schoolSalutation($notifiable));
         }
 
