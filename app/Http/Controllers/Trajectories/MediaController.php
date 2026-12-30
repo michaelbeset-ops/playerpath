@@ -83,7 +83,8 @@ class MediaController extends Controller
         return response()->file(Storage::disk(MediaItem::DISK)->path($media->path), [
             'Content-Type' => $media->mime,
             'Content-Disposition' => ($request->routeIs('media.download') ? 'attachment' : 'inline')."; filename=\"{$naam}\"",
-        ]);
+            // Een bestandsantwoord is uit zichzelf openbaar; dit nooit.
+        ])->setPrivate();
     }
 
     public function destroy(Request $request, MediaItem $media): RedirectResponse|JsonResponse
