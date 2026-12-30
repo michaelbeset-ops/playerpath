@@ -117,6 +117,7 @@ class MainNavigation
                     ['title' => 'Facturen', 'href' => '/facturen', 'icon' => 'invoices', 'allowed' => $user->can('viewAny', Invoice::class), 'feature' => Feature::Betalingen],
                     ['title' => 'Abonnementen', 'href' => '/subscriptions', 'icon' => 'subscriptions', 'allowed' => $user->can('viewAny', Subscription::class), 'feature' => Feature::Betalingen],
                     ['title' => 'Aanbod', 'href' => '/aanbod', 'icon' => 'products', 'allowed' => $user->can('viewAny', Product::class), 'feature' => Feature::Betalingen],
+                    ['title' => 'Online betalen', 'href' => '/instellingen/online-betalen', 'icon' => 'payments', 'allowed' => $user->isEigenaar(), 'feature' => Feature::Betalingen],
                     ['title' => 'Overzichten', 'href' => '/exports', 'icon' => 'exports', 'allowed' => $user->isEigenaar(), 'feature' => Feature::Exports],
                     // Alleen de ouder: die betaalt. Een kind met een eigen inlog
                     // ziet zijn kaart en zijn voortgang, geen rekeningen of shop.

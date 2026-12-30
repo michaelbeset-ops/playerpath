@@ -109,7 +109,7 @@ class CardSettingsController extends Controller
             'points' => (int) $trede['points'],
         ], $lijst, array_keys(array_values($lijst))));
 
-        if (isset($data['category_names']) && ($fouten = CategoryNames::duplicates($data['category_names'])) !== []) {
+        if (isset($data['category_names']) && ($fouten = CategoryNames::problems($data['category_names'], $data['category_off'] ?? CategoryNames::off($request->user()->school))) !== []) {
             throw ValidationException::withMessages($fouten);
         }
 
@@ -130,7 +130,7 @@ class CardSettingsController extends Controller
         ])->save();
 
         if (isset($data['category_names'])) {
-            CategoryNames::save($school, $data['category_names']);
+            CategoryNames::save($school, $data['category_names'], $data['category_off'] ?? null);
         }
 
         return back()->with('status', 'De spelerskaart is bijgewerkt. Nieuwe puntenwaarden gelden vanaf de volgende training.');

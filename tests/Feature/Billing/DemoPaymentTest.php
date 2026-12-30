@@ -59,11 +59,11 @@ class DemoPaymentTest extends TestCase
 
     public function test_de_demo_staat_alleen_aan_als_je_hem_aanzet_en_nooit_naast_mollie(): void
     {
-        $this->assertInstanceOf(DemoGateway::class, app(PaymentGateway::class));
+        $this->assertInstanceOf(DemoGateway::class, app(PaymentGateway::class)->for($this->school));
 
         config(['services.payments.demo' => false]);
         $this->app->forgetInstance(PaymentGateway::class);
-        $this->assertInstanceOf(NotConnectedGateway::class, app(PaymentGateway::class));
+        $this->assertInstanceOf(NotConnectedGateway::class, app(PaymentGateway::class)->for($this->school));
 
         // Zonder demo bestaat het demoscherm niet, ook niet met een geldige
         // handtekening.

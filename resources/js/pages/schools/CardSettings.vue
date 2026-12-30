@@ -65,6 +65,7 @@ const form = useForm({
     effort_levels: props.effortLevels.map((t) => ({ label: t.label, points: t.points })),
     attitude_levels: props.attitudeLevels.map((t) => ({ label: t.label, points: t.points })),
     progress_levels: props.progressLevels.map((n) => ({ label: n.label, color: n.color })),
+    category_off: props.categoryNames.flatMap((p) => p.categories.filter((c) => c.off).map((c) => c.key)),
     category_names: Object.fromEntries(props.categoryNames.flatMap((p) => p.categories.map((c) => [c.key, c.name]))) as Record<string, string>,
 });
 
@@ -292,10 +293,11 @@ const kleurNaam: Record<string, string> = { rood: 'Rood', oranje: 'Oranje', geel
                 <section class="rounded-xl border border-border bg-card p-5 shadow-sm">
                     <p class="font-medium">Waar je op beoordeelt</p>
                     <p class="mb-3 mt-1 text-sm text-muted-foreground">
-                        Noem je een onderdeel anders? Geef het je eigen naam. Die staat dan in het rapport, op de kaart en bij de voortgang.
+                        Vink uit wat je niet gebruikt, geef een onderdeel je eigen naam of zet er zelf een bij. Zo staat het in het rapport, op de kaart en bij de voortgang.
                     </p>
                     <CategoryNames
                         v-model="form.category_names"
+                        v-model:off="form.category_off"
                         :positions="categoryNames"
                         :max="categoryMax"
                         :report-count="counts.reports"

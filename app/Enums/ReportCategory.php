@@ -10,7 +10,8 @@ use App\Support\Rating\CategoryNames;
  *
  * Keeper en veldspeler hebben elk hun eigen zes. Zes is bewust: het past op
  * één scherm zonder scrollen, en dat is de voorwaarde voor het 30-seconden-
- * rapport uit het bouwplan.
+ * rapport uit het bouwplan. Een school kan er uitzetten en er per positie twee
+ * van zichzelf bij zetten; zie CategoryNames.
  */
 enum ReportCategory: string
 {
@@ -21,6 +22,8 @@ enum ReportCategory: string
     case EenTegenEen = 'een_tegen_een';
     case HogeBallen = 'hoge_ballen';
     case Communicatie = 'communicatie';
+    case KeeperEigen1 = 'keeper_eigen_1';
+    case KeeperEigen2 = 'keeper_eigen_2';
 
     // Veldspeler
     case Techniek = 'techniek';
@@ -29,6 +32,14 @@ enum ReportCategory: string
     case Afwerking = 'afwerking';
     case Snelheid = 'snelheid';
     case Mentaliteit = 'mentaliteit';
+    case VeldEigen1 = 'veld_eigen_1';
+    case VeldEigen2 = 'veld_eigen_2';
+
+    /** Een vrije plek: bestaat pas als de school hem een naam geeft. */
+    public function isExtra(): bool
+    {
+        return in_array($this, [self::KeeperEigen1, self::KeeperEigen2, self::VeldEigen1, self::VeldEigen2], true);
+    }
 
     /**
      * De naam zoals de school hem gebruikt (zie CategoryNames), anders de
@@ -55,6 +66,7 @@ enum ReportCategory: string
             self::Afwerking => 'Afwerking',
             self::Snelheid => 'Snelheid',
             self::Mentaliteit => 'Mentaliteit',
+            self::KeeperEigen1, self::KeeperEigen2, self::VeldEigen1, self::VeldEigen2 => 'Eigen onderdeel',
         };
     }
 
@@ -82,11 +94,27 @@ enum ReportCategory: string
             self::Afwerking => 'Kansen afmaken',
             self::Snelheid => 'Actiesnelheid met en zonder bal',
             self::Mentaliteit => 'Inzet, houding en coachbaarheid',
+            default => '',
         };
     }
 
-    /** @return list<self> */
-    public static function forPosition(PlayerPosition $position): array
+    /**
+     * Waar de school deze positie op beoordeelt. Zonder $school geldt de
+     * actieve school.
+     *
+     * @return list<self>
+     */
+    public static function forPosition(PlayerPosition $position, ?School $school = null): array
+    {
+        return array_values(array_filter(self::allForPosition($position), fn (self $c) => CategoryNames::active($c, $school)));
+    }
+
+    /**
+     * Alles wat er voor deze positie bestaat, ook wat uitstaat.
+     *
+     * @return list<self>
+     */
+    public static function allForPosition(PlayerPosition $position): array
     {
         return match ($position) {
             PlayerPosition::Keeper => [
@@ -96,6 +124,8 @@ enum ReportCategory: string
                 self::EenTegenEen,
                 self::HogeBallen,
                 self::Communicatie,
+                self::KeeperEigen1,
+                self::KeeperEigen2,
             ],
             PlayerPosition::Field => [
                 self::Techniek,
@@ -104,13 +134,15 @@ enum ReportCategory: string
                 self::Afwerking,
                 self::Snelheid,
                 self::Mentaliteit,
+                self::VeldEigen1,
+                self::VeldEigen2,
             ],
         };
     }
 
     /** @return list<string> */
-    public static function valuesForPosition(PlayerPosition $position): array
+    public static function valuesForPosition(PlayerPosition $position, ?School $school = null): array
     {
-        return array_map(fn (self $c) => $c->value, self::forPosition($position));
+        return array_map(fn (self $c) => $c->value, self::forPosition($position, $school));
     }
 }

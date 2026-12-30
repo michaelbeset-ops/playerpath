@@ -8,8 +8,8 @@ use App\Support\Navigation\MainNavigation;
 use App\Support\Navigation\QuickActions;
 use App\Support\Onboarding\OnboardingState;
 use App\Support\Onboarding\OnboardingTour;
-use App\Support\Payments\DemoGateway;
 use App\Support\Payments\PaymentGateway;
+use App\Support\Payments\SchoolGateway;
 use App\Support\Rating\Grade;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\Request;
@@ -118,7 +118,9 @@ class HandleInertiaRequests extends Middleware
 
     protected function paymentsDemo(): bool
     {
-        return app(PaymentGateway::class) instanceof DemoGateway;
+        $gateway = app(PaymentGateway::class);
+
+        return $gateway instanceof SchoolGateway && $gateway->isDemo();
     }
 
     /**

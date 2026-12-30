@@ -39,6 +39,7 @@ interface Overname {
     type: string | null;
     answers: Record<string, Waarde>;
     category_names: Record<string, string>;
+    category_off: string[];
 }
 
 const props = defineProps<{
@@ -60,6 +61,8 @@ const beginNamen = Object.fromEntries(props.categoryNames.flatMap((p) => p.categ
 
 const antwoorden = reactive<Record<string, Waarde>>(kopie(props.values));
 const namen = ref<Record<string, string>>({ ...beginNamen });
+const beginUit = props.categoryNames.flatMap((p) => p.categories.filter((c) => c.off).map((c) => c.key));
+const uit = ref<string[]>([...beginUit]);
 const type = ref(props.type);
 
 const vul = (nieuw: Record<string, Waarde>) => {
@@ -90,6 +93,7 @@ const neemOver = () => {
             vul(props.copy.answers);
             type.value = props.copy.type ?? type.value;
             namen.value = Object.fromEntries(Object.keys(beginNamen).map((k) => [k, props.copy!.category_names[k] ?? '']));
+            uit.value = [...props.copy.category_off];
         },
     });
 };
@@ -97,6 +101,7 @@ const neemOver = () => {
 const terug = () => {
     vul(props.values);
     namen.value = { ...beginNamen };
+    uit.value = [...beginUit];
     type.value = props.type;
     bron.value = '';
 };
@@ -155,8 +160,9 @@ const wijzigingen = computed(() =>
 const metKaart = computed(() => antwoorden.card !== 'none');
 const standaardNaam = Object.fromEntries(props.categoryNames.flatMap((p) => p.categories.map((c) => [c.key, c.default])));
 const andereNamen = computed(() => Object.keys(beginNamen).filter((k) => (namen.value[k] ?? '').trim() !== beginNamen[k]));
-const ietsTeDoen = computed(() => gewijzigd.value.length > 0 || andereNamen.value.length > 0 || type.value !== props.type);
-const aantal = computed(() => wijzigingen.value.length + andereNamen.value.length);
+const andersAan = computed(() => Object.keys(beginNamen).filter((k) => uit.value.includes(k) !== beginUit.includes(k)));
+const ietsTeDoen = computed(() => gewijzigd.value.length > 0 || andereNamen.value.length > 0 || andersAan.value.length > 0 || type.value !== props.type);
+const aantal = computed(() => wijzigingen.value.length + andereNamen.value.length + andersAan.value.length);
 
 const form = useForm({});
 const fouten = computed(() => form.errors as Record<string, string | undefined>);
@@ -169,7 +175,7 @@ const opslaan = () =>
         .transform(() => ({
             type: type.value,
             answers: Object.fromEntries(gewijzigd.value.map((q) => [q.key, antwoorden[q.key]])),
-            ...(andereNamen.value.length ? { category_names: namen.value } : {}),
+            ...(andereNamen.value.length || andersAan.value.length ? { category_names: namen.value, category_off: uit.value } : {}),
         }))
         .patch('/beheer/scholen/' + props.school.id + '/op-maat', {
             preserveScroll: true,
@@ -335,11 +341,12 @@ const actief = (aan: boolean) => (aan ? 'border-primary bg-primary/5' : 'border-
                             @click="open.namen = !open.namen"
                         >
                             <ChevronDown class="size-4 shrink-0 transition" :class="open.namen ? 'rotate-180' : ''" />
-                            Eigen namen voor de onderdelen
+                            Waar de school op beoordeelt
                         </button>
                         <CategoryNames
                             v-if="open.namen"
                             v-model="namen"
+                            v-model:off="uit"
                             class="mt-2"
                             :positions="categoryNames"
                             :max="categoryMax"
@@ -369,6 +376,13 @@ const actief = (aan: boolean) => (aan ? 'border-primary bg-primary/5' : 'border-
                             <span class="mt-0.5 block text-muted-foreground line-through">{{ beginNamen[k] || standaardNaam[k] }}</span>
                             <span class="flex items-start gap-1.5 font-medium">
                                 <ArrowRight class="mt-0.5 size-4 shrink-0 text-primary" />{{ namen[k]?.trim() || standaardNaam[k] }}
+                            </span>
+                        </li>
+                        <li v-for="k in andersAan" :key="'aan-' + k" class="py-2">
+                            <span class="block text-xs text-muted-foreground">Onderdeel in het rapport</span>
+                            <span class="flex items-start gap-1.5 font-medium">
+                                <ArrowRight class="mt-0.5 size-4 shrink-0 text-primary" />{{ namen[k]?.trim() || standaardNaam[k] }}
+                                {{ uit.includes(k) ? 'uit' : 'aan' }}
                             </span>
                         </li>
                     </ul>

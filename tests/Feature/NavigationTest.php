@@ -163,7 +163,7 @@ class NavigationTest extends TestCase
             '/calendar', '/trainings', '/trainings/mijn',
             '/clients', '/groups', '/enrollments',
             '/reports', '/instellingen/spelerskaart', '/mijlpalen',
-            '/payments', '/facturen', '/subscriptions', '/aanbod', '/exports',
+            '/payments', '/facturen', '/subscriptions', '/aanbod', '/instellingen/online-betalen', '/exports',
             '/announcements', '/announcements/verjaardagen',
             '/staff', '/beschikbaarheid', '/personeel/beschikbaarheid', '/locaties', '/instellingen/inschrijven', '/instellingen/privetraining', '/seizoen', '/branding', '/verantwoording', '/settings/profile', '/help',
         ], $hrefs);

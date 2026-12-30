@@ -72,7 +72,7 @@ class CheckoutTest extends TestCase
 
         // De provider moet zowel weten waar de mens landt als waar de waarheid heen mag.
         $this->assertSame(route('billing.return', $this->betaling), $this->gateway->started[0]['returnUrl']);
-        $this->assertSame(route('webhooks.mollie'), $this->gateway->started[0]['webhookUrl']);
+        $this->assertSame(route('webhooks.mollie', ['school' => $this->school->id]), $this->gateway->started[0]['webhookUrl']);
     }
 
     public function test_inertia_krijgt_een_externe_omleiding(): void

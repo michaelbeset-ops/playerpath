@@ -8,9 +8,9 @@ use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Support\Money\Money;
-use App\Support\Payments\DemoGateway;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Payments\RemotePayment;
+use App\Support\Payments\SchoolGateway;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -99,7 +99,7 @@ class DemoCheckoutController extends Controller
      */
     protected function betaling(int $id): Payment
     {
-        abort_unless($this->gateway instanceof DemoGateway, 404);
+        abort_unless($this->gateway instanceof SchoolGateway && $this->gateway->isDemo(), 404);
 
         return Payment::withoutSchoolScope()->with(['school', 'player'])->findOrFail($id);
     }

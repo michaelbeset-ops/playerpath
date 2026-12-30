@@ -3,10 +3,8 @@
 namespace App\Providers;
 
 use App\Policies\PlatformPolicy;
-use App\Support\Payments\DemoGateway;
-use App\Support\Payments\MollieGateway;
-use App\Support\Payments\NotConnectedGateway;
 use App\Support\Payments\PaymentGateway;
+use App\Support\Payments\SchoolGateway;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -16,7 +14,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
-use Mollie\Api\MollieApiClient;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,31 +22,9 @@ class AppServiceProvider extends ServiceProvider
         // Eén instantie per request: de actieve school.
         $this->app->singleton(Tenancy::class);
 
-        // De betaalprovider. Zonder sleutel in .env blijft alles op
-        // NotConnectedGateway staan: de schermen zeggen dat eerlijk en er wordt
-        // nooit een betaling gestart. Een sleutel toevoegen is genoeg om de
-        // hele keten aan te zetten; aan de schermen verandert er niets.
-        $this->app->singleton(MollieApiClient::class, function () {
-            $client = new MollieApiClient;
-            $client->setApiKey((string) config('services.mollie.key'));
-
-            return $client;
-        });
-
-        $this->app->singleton(PaymentGateway::class, function ($app) {
-            if (! blank(config('services.mollie.key'))) {
-                return new MollieGateway($app->make(MollieApiClient::class));
-            }
-
-            // De demo bestaat alleen zonder echte sleutel: naast Mollie zou
-            // een nagebootste betaling een echte rekening op betaald zetten.
-            // En nooit op productie: daar zet hij rekeningen op betaald zonder
-            // dat er geld binnenkomt. playerpath:check meldt het ook, maar
-            // een vergeten PAYMENTS_DEMO=true mag niet eerst schade doen.
-            return config('services.payments.demo') && ! $app->isProduction()
-                ? new DemoGateway
-                : new NotConnectedGateway;
-        });
+        // De betaalprovider: per school haar eigen rekening. Zonder koppeling
+        // zeggen de schermen dat eerlijk en wordt er nooit een betaling gestart.
+        $this->app->singleton(PaymentGateway::class, SchoolGateway::class);
     }
 
     /**

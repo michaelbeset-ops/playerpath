@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Enums\Role;
 use App\Models\School;
 use App\Models\User;
-use App\Support\Payments\DemoGateway;
 use App\Support\Payments\PaymentGateway;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +45,7 @@ class CheckProduction extends Command
         $this->eis(str_starts_with((string) config('app.url'), 'https://') || ! $productie, 'APP_URL gebruikt https', 'Zonder https-URL genereert de app links die de browser blokkeert.');
         $this->eis(config('app.locale') === 'nl', 'De taal staat op Nederlands', 'APP_LOCALE hoort nl te zijn.');
         $this->eis(config('app.timezone') === 'Europe/Amsterdam' || ! $productie, 'De tijdzone staat op Europe/Amsterdam', 'Anders staan trainingstijden er een uur naast.');
-        $this->eis(! ($gateway instanceof DemoGateway && $productie), 'De demo-betaalprovider staat uit', 'PAYMENTS_DEMO=true op productie zet rekeningen op betaald zonder dat er geld binnenkomt.');
+        $this->eis(! (config('services.payments.demo') && $productie), 'De demo-betaalprovider staat uit', 'PAYMENTS_DEMO=true op productie zet rekeningen op betaald zonder dat er geld binnenkomt.');
 
         $this->eis(config('session.secure') || ! $productie, 'De inlogcookie gaat alleen over https', 'Zet SESSION_SECURE_COOKIE=true.');
         $this->waarschuwing(config('session.encrypt') || ! $productie, 'Sessies worden versleuteld opgeslagen', 'Zet SESSION_ENCRYPT=true.');
@@ -60,7 +59,9 @@ class CheckProduction extends Command
 
         $this->waarschuwing(config('queue.default') !== 'sync', 'De queue draait apart van het verzoek', 'Met QUEUE_CONNECTION=sync wacht het opslaan van een rapport op de mailserver. Zet hem op redis of database en draai een worker.');
         $this->waarschuwing(config('mail.default') !== 'log', 'Er is een echte mailer ingesteld', 'Met MAIL_MAILER=log komt er geen enkele mail aan bij een ouder.');
-        $this->waarschuwing($gateway->isConnected(), 'De betaalprovider is aangesloten', 'Zonder MOLLIE_KEY kan een ouder niet betalen; de administratie werkt wel.');
+        $gekoppeld = School::whereNotNull('payment_key')->count();
+        $this->waarschuwing($gekoppeld > 0, "Scholen met een eigen betaalrekening: {$gekoppeld}", 'Zolang een school geen Mollie-rekening koppelt (Financiën → Online betalen) kan een ouder niet online betalen; de administratie werkt wel.');
+        $this->waarschuwing(! $productie || ! School::where('uses_platform_payments', true)->whereNull('payment_key')->exists() || blank(config('services.mollie.key')), 'Elke school ontvangt op haar eigen rekening', 'Een school gebruikt nog de gedeelde MOLLIE_KEY; het geld komt dan niet bij de school zelf binnen.');
         $this->eis(! $productie || blank(config('services.mollie.key')) || str_starts_with((string) config('services.mollie.key'), 'live_'), 'De betaalprovider gebruikt een live-sleutel', 'Met een test_-sleutel gaan ouders door een nagebootste betaling en komt er geen geld binnen.');
         $this->waarschuwing(! $productie || ! in_array(config('logging.channels.'.config('logging.default').'.level'), ['debug'], true), 'Het logniveau staat niet op debug', 'Zet LOG_LEVEL=warning of error: op debug komen persoonsgegevens in de logs.');
         $this->waarschuwing(! blank(config('app.domain')), 'Er is een basisdomein voor subdomeinen', 'Zonder APP_DOMAIN krijgt geen enkele school een eigen adres.');

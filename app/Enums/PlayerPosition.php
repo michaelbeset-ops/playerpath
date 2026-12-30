@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use App\Models\School;
+
 enum PlayerPosition: string
 {
     case Keeper = 'keeper';
@@ -19,9 +21,9 @@ enum PlayerPosition: string
      *
      * @return list<ReportCategory>
      */
-    public function categories(): array
+    public function categories(?School $school = null): array
     {
-        return ReportCategory::forPosition($this);
+        return ReportCategory::forPosition($this, $school);
     }
 
     /** @return array<string, string> waarde => Nederlands label */
