@@ -5,6 +5,8 @@ namespace Tests\Feature\Offerings;
 use App\Actions\Platform\DeleteSchool;
 use App\Enums\ProductType;
 use App\Enums\Role;
+use App\Models\Consent;
+use App\Models\ConsentDocument;
 use App\Models\Group;
 use App\Models\MatchAnalysis;
 use App\Models\MediaItem;
@@ -279,6 +281,20 @@ class TrajectoryTest extends TestCase
         $stuur($nep, 0, $html);
         $this->postJson("/beelden/{$nep}/klaar")->assertUnprocessable();
         $this->assertDatabaseMissing('media_items', ['id' => $nep]);
+    }
+
+    public function test_de_school_ziet_of_er_toestemming_voor_beeld_is(): void
+    {
+        $toestemming = fn () => $this->inertiaProps($this->actingAs($this->eigenaar)->get("/players/{$this->speler->id}/traject")->assertOk())['photoConsent'];
+        $this->assertFalse($toestemming());
+
+        app(Tenancy::class)->set($this->school);
+        $document = ConsentDocument::put('beeldrecht', 'Foto en video', 'Wij maken foto’s.', true);
+        Consent::create([
+            'user_id' => $this->ouder->id, 'player_id' => $this->speler->id, 'consent_document_id' => $document->id,
+            'version' => 1, 'accepted_at' => now(),
+        ]);
+        $this->assertTrue($toestemming());
     }
 
     public function test_beelden_verdwijnen_na_de_termijn_en_met_de_speler_en_de_school(): void

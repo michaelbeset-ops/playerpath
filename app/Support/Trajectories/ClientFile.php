@@ -137,6 +137,6 @@ class ClientFile
     protected function beeldrecht(Player $player): bool
     {
         return Consent::query()->where('player_id', $player->id)
-            ->whereHas('document', fn ($q) => $q->where('type', 'beeldrecht'))->exists();
+            ->whereHas('document', fn ($q) => $q->where('key', 'beeldrecht'))->exists();
     }
 }
