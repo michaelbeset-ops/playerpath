@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers\Schools;
 
+use App\Actions\Offerings\SyncTrialOffering;
 use App\Actions\Onboarding\RemoveDemoData;
 use App\Actions\Schools\ChangeCardMode;
-use App\Enums\BillingType;
 use App\Enums\Feature;
-use App\Enums\OfferingStatus;
 use App\Enums\ProductType;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -132,6 +131,9 @@ class EnrollmentSettingsController extends Controller
                 'expires_on' => $rij->expires_at->format('d-m-Y'), 'sent_count' => $rij->sent_count,
             ]),
             'invitationDays' => (int) ($school->invitation_valid_days ?: 14),
+            // Heeft PlayerPath deze school al op maat ingericht? Dan zegt de
+            // wizard dat de antwoorden klaarstaan.
+            'prepared' => $instellingen->get('school_type') !== null && ! $instellingen->isCompleted(),
             // De spelerskaart: wat de school koos. Nog niets gekozen: niets
             // voorgekozen, de school kiest zelf tussen de twee.
             'cardMode' => $school->rating_settings['card_mode'] ?? null,
@@ -210,6 +212,10 @@ class EnrollmentSettingsController extends Controller
 
         EnrollmentSettings::save($school, $antwoorden);
 
+        if ($sleutel === 'aanbod') {
+            app(SyncTrialOffering::class)->handle($school);
+        }
+
         return $this->volgende($request, $school, $stap);
     }
 
@@ -242,7 +248,7 @@ class EnrollmentSettingsController extends Controller
         $momenten = array_values(array_unique($validated['enrollment_moments']));
         $losOpen = (bool) $validated['training_open'] || in_array('single_training', $momenten, true);
 
-        $antwoorden = [
+        return [
             'offering_types' => array_values(array_unique($validated['offering_types'])),
             'enrollment' => ['moments' => $momenten],
             'training_enrollment' => [
@@ -255,42 +261,6 @@ class EnrollmentSettingsController extends Controller
                 'amount_cents' => $this->centen($validated['trial_amount'] ?? null),
             ],
         ];
-
-        $this->proefles($antwoorden);
-
-        return $antwoorden;
-    }
-
-    /**
-     * De proefles is een aanbod dat de school niet zelf hoeft aan te maken:
-     * staat hij aan, dan bestaat hij, met de prijs uit de instellingen. Uit,
-     * dan wordt hij onzichtbaar; wat er al is afgenomen blijft staan.
-     *
-     * @param  array<string, mixed>  $antwoorden
-     */
-    protected function proefles(array $antwoorden): void
-    {
-        $aan = $antwoorden['trial']['enabled'] && in_array(ProductType::Proefles->value, $antwoorden['offering_types'], true);
-        $product = Product::query()->where('type', ProductType::Proefles->value)->first();
-
-        if (! $aan) {
-            $product?->update(['is_active' => false]);
-
-            return;
-        }
-
-        $product ??= Product::create([
-            'name' => 'Proefles',
-            'description' => 'Eén keer meetrainen om te kijken of het bevalt.',
-            'type' => ProductType::Proefles,
-            'billing_type' => BillingType::Eenmalig,
-            'amount_cents' => 0,
-            'vat_rate' => 9,
-            'status' => OfferingStatus::Open,
-        ]);
-
-        $product->update(['is_active' => true]);
-        $product->syncPaymentOptions([['type' => 'eenmalig', 'amount_cents' => $antwoorden['trial']['amount_cents']]]);
     }
 
     /** @return array<string, mixed> */

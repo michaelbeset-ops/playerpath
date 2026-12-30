@@ -2,6 +2,9 @@
 
 namespace App\Enums;
 
+use App\Models\School;
+use App\Support\Rating\CategoryNames;
+
 /**
  * De categorieën waarop een trainer scoort.
  *
@@ -27,7 +30,17 @@ enum ReportCategory: string
     case Snelheid = 'snelheid';
     case Mentaliteit = 'mentaliteit';
 
-    public function label(): string
+    /**
+     * De naam zoals de school hem gebruikt (zie CategoryNames), anders de
+     * standaard. Zonder $school geldt de actieve school; geef hem mee waar er
+     * geen is, zoals op de openbare kaart.
+     */
+    public function label(?School $school = null): string
+    {
+        return CategoryNames::custom($this, $school) ?? $this->defaultLabel();
+    }
+
+    public function defaultLabel(): string
     {
         return match ($this) {
             self::Reflexen => 'Reflexen',
@@ -45,9 +58,17 @@ enum ReportCategory: string
         };
     }
 
-    /** Korte uitleg, zodat elke trainer hetzelfde bedoelt met een cijfer. */
-    public function hint(): string
+    /**
+     * Korte uitleg, zodat elke trainer hetzelfde bedoelt met een cijfer.
+     *
+     * Leeg bij een eigen naam: onze uitleg gaat over óns onderdeel.
+     */
+    public function hint(?School $school = null): string
     {
+        if (CategoryNames::custom($this, $school) !== null) {
+            return '';
+        }
+
         return match ($this) {
             self::Reflexen => 'Reageren op schoten dichtbij',
             self::Uitkomen => 'Keuze en timing bij uitkomen',

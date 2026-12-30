@@ -2750,6 +2750,36 @@ Wat daaruit volgt en wat je niet moet omdraaien:
   zichzelf geen rekeningen; de omzet op het platformoverzicht is basis plus
   uitbreidingen van de actieve scholen.
 
+### Een school op maat maken
+
+`/beheer/scholen/{id}/op-maat` (`TailorSchoolController`, `platform/schools/
+Tailor.vue`) richt een hele school in op één scherm. Bij een nieuwe school kies
+je het type al op het aanmaakformulier.
+
+- **`Support\Schools\SchoolTailoring` is de enige lijst met vragen.** Scherm,
+  controle, samenvatting op de schoolpagina en logboek volgen eruit. Een vraag
+  erbij is een regel in `questions()`, `values()` en `apply()`; de Vue-kant
+  hoeft niets te weten. Achter "Meer instellingen" staat wat je zelden wijzigt.
+- **Er wordt niets eigens opgeslagen.** Elk antwoord gaat naar de instelling die
+  de school zelf ook heeft. Nooit een tweede plek met hetzelfde.
+- **Een type (`App\Enums\SchoolType`) is een ingevuld formulier, geen aparte
+  versie.** Nergens `if ($type === ...)`. Elk type beantwoordt dezelfde vragen,
+  zodat wisselen geen restje achterlaat, en zegt niets over de spelerskaart: die
+  is betaald en kiest de school.
+- **Alleen wat je wijzigt en ziet wordt verstuurd.** Wat de eigenaar intussen
+  zelf aanpaste blijft staan. Onderaan staat van → naar vóór het opslaan.
+- **De kaart en de uitbreiding Spelerskaarten gaan samen** aan en uit, zodat de
+  prijs klopt met wat de school heeft.
+- De wizard zegt bij een ingerichte school "dit hebben wij al ingevuld"
+  (`prepared`); de eigenaar loopt hem wel zelf door.
+
+**Eigen namen voor rapportonderdelen** (`Support\Rating\CategoryNames`,
+`rating_settings['category_names']`): de zes plekken per positie liggen vast,
+alleen de naam is van de school, hooguit zestien tekens. `ReportCategory::label()`
+geeft hem vanzelf; geef de school mee waar er geen actieve is, zoals op de
+openbare kaart. Een andere naam verandert geen cijfers, dus het is een andere
+naam voor hetzelfde en geen nieuw onderdeel.
+
 ### Logboek
 
 Elke beheeractie gaat via `Support\Platform\PlatformAudit` naar `platform_logs`.

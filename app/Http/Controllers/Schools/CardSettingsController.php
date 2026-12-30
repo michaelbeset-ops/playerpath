@@ -7,11 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Models\CourseAssessment;
 use App\Models\EffortRating;
 use App\Models\Report;
+use App\Support\Rating\CategoryNames;
 use App\Support\Rating\Grade;
 use App\Support\Rating\RatingSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,6 +41,8 @@ class CardSettingsController extends Controller
             'effortLevels' => $instellingen->effortLevels(),
             'attitudeLevels' => $instellingen->attitudeLevels(),
             'progressLevels' => $instellingen->progressLevels(),
+            'categoryNames' => CategoryNames::describe($request->user()->school),
+            'categoryMax' => CategoryNames::MAX,
             'palette' => RatingSettings::KLEURENPALET,
             // Voor de waarschuwing bij wisselen: wat er al is vastgelegd.
             'counts' => [
@@ -84,7 +88,9 @@ class CardSettingsController extends Controller
             'progress_levels' => ['required', 'array', 'min:3', 'max:5'],
             'progress_levels.*.label' => ['required', 'string', 'max:20'],
             'progress_levels.*.color' => ['required', Rule::in(RatingSettings::KLEURENPALET)],
+            ...CategoryNames::rules(),
         ], [
+            ...CategoryNames::messages(),
             'effort_levels.min' => 'Geef minstens drie niveaus voor inzet.',
             'effort_levels.max' => 'Hooguit vier niveaus voor inzet.',
             'attitude_levels.min' => 'Geef minstens drie niveaus voor houding.',
@@ -103,6 +109,10 @@ class CardSettingsController extends Controller
             'points' => (int) $trede['points'],
         ], $lijst, array_keys(array_values($lijst))));
 
+        if (isset($data['category_names']) && ($fouten = CategoryNames::duplicates($data['category_names'])) !== []) {
+            throw ValidationException::withMessages($fouten);
+        }
+
         $school = $request->user()->school;
 
         $school->forceFill([
@@ -118,6 +128,10 @@ class CardSettingsController extends Controller
                 ], array_values($data['progress_levels']), array_keys(array_values($data['progress_levels'])))),
             ]),
         ])->save();
+
+        if (isset($data['category_names'])) {
+            CategoryNames::save($school, $data['category_names']);
+        }
 
         return back()->with('status', 'De spelerskaart is bijgewerkt. Nieuwe puntenwaarden gelden vanaf de volgende training.');
     }

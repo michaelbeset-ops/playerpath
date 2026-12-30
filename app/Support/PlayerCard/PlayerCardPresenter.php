@@ -138,8 +138,8 @@ class PlayerCardPresenter
                     'overall' => $kaart->overall_rating,
                     'categories' => array_map(fn (ReportCategory $c) => [
                         'category' => $c->value,
-                        'label' => $c->label(),
-                        'hint' => $c->hint(),
+                        'label' => $c->label($player->school),
+                        'hint' => $c->hint($player->school),
                         'rating' => CalculatePlayerCard::afronden($ratings[$c->value] ?? null),
                         'delta' => null,
                     ], $player->position->categories()),

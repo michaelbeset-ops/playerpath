@@ -68,6 +68,7 @@ const props = defineProps<{
     invitations: Uitnodiging[];
     invitationDays: number;
     cardMode: 'prestatie' | 'inzet' | null;
+    prepared: boolean;
 }>();
 
 const huidige = computed(() => props.steps[props.step - 1]);
@@ -421,6 +422,11 @@ const getalKlasse = 'h-11 w-24 rounded-lg border border-input bg-background px-3
 
             <h1 class="mt-3 text-2xl font-semibold tracking-tight">{{ huidige.title }}</h1>
             <p class="mt-1 text-sm text-muted-foreground">{{ huidige.hint }}</p>
+
+            <!-- PlayerPath heeft de school al ingericht: nakijken is dan genoeg. -->
+            <p v-if="prepared && [2, 4, 7].includes(step)" class="mt-4 rounded-xl border border-primary/30 bg-card p-4 text-sm">
+                <span class="font-medium">Dit hebben wij al voor je ingevuld.</span> Klopt het, ga dan gewoon verder. Aanpassen mag.
+            </p>
 
             <!-- Wat deze stap betekent, vóór de vragen. Een instelling waarvan
                  je niet weet wat hij doet vink je verkeerd aan. -->

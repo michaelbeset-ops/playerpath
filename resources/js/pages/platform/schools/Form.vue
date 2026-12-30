@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import PlatformLayout from '@/layouts/PlatformLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps<{
     school: {
@@ -31,6 +31,7 @@ const props = defineProps<{
         feature: string | null;
     }[];
     domain: string | null;
+    types?: { value: string; label: string; description: string; summary: { key: string; label: string; value: string }[] }[];
 }>();
 
 const bewerken = computed(() => props.school !== null);
@@ -51,6 +52,7 @@ const form = useForm({
             return [a.value, a.perUnit ? huidig : huidig > 0];
         }),
     ) as Record<string, boolean | number>,
+    school_type: '',
     owner_name: '',
     owner_email: '',
 });
@@ -58,7 +60,7 @@ const form = useForm({
 // Het adres volgt de naam zolang je hem niet zelf hebt aangepast. Bij een
 // bestaande school niet: die slug is het subdomein en mag niet zomaar
 // verschuiven onder de voeten van een school die al draait.
-const slugAangeraakt = computed(() => bewerken.value || form.slug !== slugVan(form.name));
+const slugAangeraakt = ref(props.school !== null);
 
 function slugVan(waarde: string): string {
     return waarde
@@ -79,6 +81,8 @@ const totaal = computed(() => {
     const extra = props.addons.reduce((som, a) => som + a.priceCents * Number(form.addons[a.value] ?? 0), 0);
     return new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format((basisCents + extra) / 100);
 });
+
+const gekozenType = computed(() => props.types?.find((t) => t.value === form.school_type) ?? null);
 
 const naamGewijzigd = () => {
     if (!bewerken.value && !slugAangeraakt.value) {
@@ -114,7 +118,7 @@ const opslaan = () => (bewerken.value ? form.patch('/beheer/scholen/' + props.sc
 
                     <div class="grid gap-2">
                         <Label for="slug">Adres</Label>
-                        <Input id="slug" v-model="form.slug" required placeholder="keepersschool-rob" />
+                        <Input id="slug" v-model="form.slug" required placeholder="keepersschool-rob" @input="slugAangeraakt = true" />
                         <p class="text-xs text-muted-foreground">
                             <template v-if="domain"
                                 >Wordt <span class="font-medium text-foreground">{{ form.slug || '…' }}.{{ domain }}</span></template
@@ -140,6 +144,38 @@ const opslaan = () => (bewerken.value ? form.patch('/beheer/scholen/' + props.sc
                     </div>
                 </div>
             </div>
+
+            <fieldset v-if="!bewerken && types" class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                <legend class="sr-only">Wat voor school is het?</legend>
+                <p class="font-medium" aria-hidden="true">Wat voor school is het?</p>
+                <p class="mt-1 text-sm text-muted-foreground">De app staat dan meteen goed. Aanpassen kan straks bij Op maat.</p>
+
+                <div class="mt-4 grid gap-2 sm:grid-cols-2">
+                    <label
+                        v-for="type in types"
+                        :key="type.value"
+                        class="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition"
+                        :class="form.school_type === type.value ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'"
+                    >
+                        <input v-model="form.school_type" type="radio" :value="type.value" class="mt-0.5 size-5 shrink-0 accent-primary" />
+                        <span class="min-w-0">
+                            <span class="block font-medium">{{ type.label }}</span>
+                            <span class="block text-xs text-muted-foreground">{{ type.description }}</span>
+                        </span>
+                    </label>
+                </div>
+                <InputError class="mt-2" :message="form.errors.school_type" />
+
+                <details v-if="gekozenType" class="mt-3 text-sm">
+                    <summary class="flex min-h-11 cursor-pointer items-center font-medium text-primary">Bekijk wat er wordt ingesteld</summary>
+                    <dl class="mt-1 space-y-2">
+                        <div v-for="regel in gekozenType.summary" :key="regel.key">
+                            <dt class="text-xs text-muted-foreground">{{ regel.label }}</dt>
+                            <dd>{{ regel.value }}</dd>
+                        </div>
+                    </dl>
+                </details>
+            </fieldset>
 
             <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
                 <p class="font-medium">Basis en uitbreidingen</p>

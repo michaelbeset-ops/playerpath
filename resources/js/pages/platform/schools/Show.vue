@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import PlatformLayout from '@/layouts/PlatformLayout.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Check, Eye, Pencil, Power, PowerOff, Trash2, Users } from 'lucide-vue-next';
+import { Check, Eye, Pencil, Power, PowerOff, SlidersHorizontal, Trash2, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 const props = defineProps<{
@@ -41,6 +41,7 @@ const props = defineProps<{
         wizardTotal: number;
         wizardCompleted: boolean;
     };
+    setup: { type: string | null; lines: { key: string; label: string; value: string }[] };
     package: string | null;
     packages: { value: string; label: string; description: string; price: string; features: string[] }[];
     plan: {
@@ -119,6 +120,14 @@ const wissel = () => {
             </div>
 
             <div class="flex flex-wrap gap-2">
+                <Link
+                    :href="'/beheer/scholen/' + school.id + '/op-maat'"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90"
+                >
+                    <SlidersHorizontal class="size-4" />
+                    Op maat maken
+                </Link>
+
                 <Link
                     :href="'/beheer/scholen/' + school.id + '/bewerken'"
                     class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-medium shadow-sm transition hover:border-primary"
@@ -252,6 +261,27 @@ const wissel = () => {
                 <p v-else class="mt-3 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
                     Deze school heeft nog geen eigenaar. Er kan dus niemand inloggen.
                 </p>
+            </div>
+
+            <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="font-medium">Zo werkt deze school</p>
+                        <p v-if="setup.type" class="text-sm text-muted-foreground">Begonnen als: {{ setup.type }}</p>
+                    </div>
+                    <Link
+                        :href="'/beheer/scholen/' + school.id + '/op-maat'"
+                        class="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-primary underline underline-offset-4"
+                        >Aanpassen</Link
+                    >
+                </div>
+
+                <dl class="mt-3 divide-y divide-border text-sm">
+                    <div v-for="regel in setup.lines" :key="regel.key" class="py-2">
+                        <dt class="text-xs text-muted-foreground">{{ regel.label }}</dt>
+                        <dd class="mt-0.5">{{ regel.value }}</dd>
+                    </div>
+                </dl>
             </div>
 
             <div class="rounded-xl border border-border bg-card p-5 shadow-sm">

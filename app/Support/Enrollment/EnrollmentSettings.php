@@ -112,6 +112,10 @@ class EnrollmentSettings
             'prefix' => '', 'start_number' => 1, 'start_year' => null,
         ],
 
+        // Het type waarmee het platformbeheer deze school inrichtte (SchoolType).
+        // Alleen om te laten zien; wat telt zijn de instellingen zelf.
+        'school_type' => null,
+
         // Wanneer de wizard voor het eerst is afgerond; null zolang niet.
         'completed_at' => null,
     ];
