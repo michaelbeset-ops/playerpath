@@ -74,6 +74,9 @@ class Player extends Model
         // De foto gaat mee. Anders bleef de foto van een kind op de schijf
         // (en via zijn adres op te vragen) nadat de rest al weg was.
         static::deleted(function (Player $model) {
+            // De rijen verdwijnen via de database, de bestanden niet.
+            Storage::disk(MediaItem::DISK)->deleteDirectory("media/{$model->school_id}/{$model->id}");
+
             if ($model->photo_path !== null) {
                 Storage::disk('public')->delete($model->photo_path);
             }
@@ -93,6 +96,23 @@ class Player extends Model
                 }
             }
         });
+    }
+
+    public function trajectories(): HasMany
+    {
+        return $this->hasMany(Trajectory::class);
+    }
+
+    /** De foto's en video's die met deze klant gedeeld zijn. */
+    public function mediaItems(): HasMany
+    {
+        return $this->hasMany(MediaItem::class);
+    }
+
+    /** De momenten van zijn privétrainingen. */
+    public function slots(): HasMany
+    {
+        return $this->hasMany(Slot::class);
     }
 
     /** Het eigen inlogaccount van de speler (mag ontbreken). */

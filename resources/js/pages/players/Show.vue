@@ -79,6 +79,8 @@ const props = defineProps<{
     playerInvitations: Uitnodiging[];
     /** Verkoopt de school privétraining, en ben je de eigenaar? */
     privateLessons: boolean;
+    /** Werkt de school met trajecten? */
+    trajectories: boolean;
 }>();
 
 // Een vaste klant kan verder vooruit plannen dan een nieuwe.
@@ -241,6 +243,15 @@ const streefScore = computed<number | null>({
                     >
                         <ClipboardList class="size-4" />
                         Rapport invullen
+                    </Link>
+
+                    <Link
+                        v-if="trajectories"
+                        :href="'/players/' + player.id + '/traject'"
+                        class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium shadow-sm transition hover:border-primary"
+                    >
+                        <Route class="size-4" />
+                        Traject, foto's en video's
                     </Link>
 
                     <template v-if="privateLessons">

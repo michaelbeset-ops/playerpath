@@ -120,6 +120,12 @@ class Training extends Model
         ];
     }
 
+    /** Het traject waar deze privétraining bij hoort, als dat er is. */
+    public function trajectory(): BelongsTo
+    {
+        return $this->belongsTo(Trajectory::class);
+    }
+
     /** De losse aanmeldingen op deze training; zie TrainingEnrollment. */
     public function enrollments(): HasMany
     {

@@ -15,6 +15,8 @@ const props = defineProps<{
         weeks_regular: number | null;
         weeks_new: number | null;
         show_phone: boolean;
+        trajectories: boolean;
+        media_months: number;
     };
     phone: string | null;
     hasPayments: boolean;
@@ -31,6 +33,8 @@ const form = useForm({
     weeks_regular: props.settings.weeks_regular ?? ('' as number | ''),
     weeks_new: props.settings.weeks_new ?? ('' as number | ''),
     show_phone: props.settings.show_phone,
+    trajectories: props.settings.trajectories,
+    media_months: props.settings.media_months,
 });
 
 // De werkwijze van een trainer die vooral privétraining geeft, in één tik.
@@ -41,6 +45,7 @@ const vulIn = () => {
     form.weeks_regular = 6;
     form.weeks_new = 2;
     form.show_phone = props.phone !== null;
+    form.trajectories = true;
 };
 
 const opslaan = () => form.post('/instellingen/privetraining', { preserveScroll: true });
@@ -196,6 +201,40 @@ const actief = (aan: boolean) => (aan ? 'border-primary bg-primary/5' : 'border-
                         </label>
                     </div>
                     <InputError class="mt-2" :message="form.errors.show_phone" />
+                </div>
+
+                <div :class="kaart">
+                    <p class="font-medium">Trajecten</p>
+                    <label :class="[keuze, actief(form.trajectories), 'mt-3']">
+                        <input v-model="form.trajectories" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-primary" />
+                        <span>
+                            <span class="block font-medium">Een eigen pagina per klant</span>
+                            <span class="text-muted-foreground">
+                                Met zijn trainingen en rapporten. De klant kan er een wedstrijdanalyse aanvragen en jij deelt er foto's en video's.
+                            </span>
+                        </span>
+                    </label>
+                    <div v-if="form.trajectories" class="mt-4">
+                        <p id="bewaren" class="text-sm font-medium">Hoe lang blijven foto's en video's staan?</p>
+                        <div class="mt-1 flex flex-wrap gap-2" role="group" aria-labelledby="bewaren">
+                            <button
+                                v-for="n in [3, 6, 12]"
+                                :key="n"
+                                type="button"
+                                :aria-pressed="form.media_months === n"
+                                class="min-h-11 rounded-lg border px-3 text-sm transition"
+                                :class="
+                                    form.media_months === n
+                                        ? 'border-primary bg-primary/10 font-medium text-primary'
+                                        : 'border-border hover:border-primary'
+                                "
+                                @click="form.media_months = n"
+                            >
+                                {{ n }} maanden
+                            </button>
+                        </div>
+                        <p class="mt-1 text-xs text-muted-foreground">Daarna worden ze vanzelf verwijderd. Geldt voor wat je vanaf nu plaatst.</p>
+                    </div>
                 </div>
 
                 <Button type="submit" class="min-h-11" :disabled="form.processing">

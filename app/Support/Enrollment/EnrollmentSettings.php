@@ -102,6 +102,10 @@ class EnrollmentSettings
             'weeks_regular' => null,
             'weeks_new' => null,
             'show_phone' => false,
+            // Trajecten met wedstrijdanalyse, foto's en video's.
+            'trajectories' => false,
+            // Hoe lang gedeelde beelden blijven staan, in maanden.
+            'media_months' => 6,
         ],
 
         // Wat er op een factuur van deze school staat. Uit tot ze compleet is.

@@ -43,6 +43,8 @@ class PrivateLessonSettingsController extends Controller
             'weeks_regular' => ['nullable', 'integer', 'between:1,26'],
             'weeks_new' => ['nullable', 'integer', 'between:1,26'],
             'show_phone' => ['required', 'boolean'],
+            'trajectories' => ['sometimes', 'boolean'],
+            'media_months' => ['sometimes', 'integer', 'in:3,6,12'],
         ], [
             '*.between' => 'Kies tussen 1 en 26 weken, of laat het leeg.',
         ], ['weeks_regular' => 'Het aantal weken', 'weeks_new' => 'Het aantal weken']);

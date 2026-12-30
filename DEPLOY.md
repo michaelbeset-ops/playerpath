@@ -270,7 +270,22 @@ geen backup.
 Test één keer een terugzetactie voordat de eerste school begint. Een backup
 waarvan je niet weet of hij werkt, is een aanname.
 
+## 6c. Foto's en video's van klanten
+
+Die staan in `storage/app/private/media`, hooguit 5 GB per school. Houd de
+schijfruimte in de gaten en neem de map mee in de backup als je hem wilt kunnen
+terugzetten. De scheduler moet draaien: `media:prune` verwijdert elke nacht wat
+verlopen is. PHP en nginx moeten uploads van 6 MB toestaan
+(`upload_max_filesize`, `post_max_size`, `client_max_body_size`); video's gaan in
+stukken van 900 KB en hebben niet meer nodig.
+
 ## 7. Betalingen aanzetten
+
+Elke school koppelt haar eigen Mollie-rekening in de app (Financiën, Online
+betalen). `MOLLIE_KEY` op de server is alleen nog nodig zolang er scholen zijn
+die al via de centrale rekening werkten. Verander `APP_KEY` nooit: daarmee zijn
+de sleutels van de scholen versleuteld. Doorloop dit één keer met een echte
+rekening:
 
 1. Mollie-account, organisatie geverifieerd.
 2. Eerst de **testsleutel** (`test_...`) en de hele keten doorlopen:
