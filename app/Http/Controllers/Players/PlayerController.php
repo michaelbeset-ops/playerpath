@@ -15,6 +15,7 @@ use App\Models\Player;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\User;
+use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Features\Features;
 use App\Support\Goals\GoalProgress;
 use App\Support\Money\Money;
@@ -145,6 +146,7 @@ class PlayerController extends Controller
                 ])
                 ->values(),
             // Privétraining inplannen en "vaste klant": alleen als de school dat verkoopt.
+            'trajectories' => EnrollmentSettings::for($request->user()->school)->privateLessons('trajectories'),
             'privateLessons' => $betalingen && $beheer && Product::where('type', ProductType::Privetraining->value)->where('is_active', true)->exists(),
             'invitationDays' => (int) ($player->school->invitation_valid_days ?: 14),
             'reports' => $player->reports()

@@ -7,13 +7,17 @@ use App\Models\Enrollment;
 use App\Models\Goal;
 use App\Models\Group;
 use App\Models\Invoice;
+use App\Models\MatchAnalysis;
+use App\Models\MediaItem;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Product;
 use App\Models\School;
 use App\Models\Subscription;
 use App\Models\Training;
+use App\Models\Trajectory;
 use App\Models\User;
+use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Tenancy\Tenancy;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -77,9 +81,18 @@ class RouteAccessTest extends TestCase
                 'number' => '2026-0001', 'year' => 2026, 'sequence' => 1, 'customer_name' => 'Iemand', 'description' => 'Training',
                 'amount_cents' => 6000, 'vat_rate' => 21, 'seller' => [], 'issued_on' => '2026-09-01',
             ])->id,
+            'trajectory' => Trajectory::create(['player_id' => Player::factory()->create()->id, 'name' => 'Traject', 'starts_on' => '2026-09-01'])->id,
+            'analysis' => MatchAnalysis::create(['player_id' => Player::factory()->create()->id, 'opponent' => 'SV', 'played_on' => '2026-09-01'])->id,
+            'media' => MediaItem::create([
+                'player_id' => Player::factory()->create()->id, 'kind' => 'photo', 'path' => 'media/x.jpg', 'mime' => 'image/jpeg',
+                'size' => 1, 'ready_at' => now(), 'expires_on' => now()->addMonth(),
+            ])->id,
             'goal' => Goal::factory()->create()->id,
             'user' => User::factory()->for($ander)->create()->id,
         ]);
+
+        // Trajecten aan, anders zegt een 404 niets over de school.
+        EnrollmentSettings::save($eigen, ['private_lessons' => ['trajectories' => true]]);
 
         $getest = 0;
 

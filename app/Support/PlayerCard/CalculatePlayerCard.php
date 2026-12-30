@@ -97,7 +97,7 @@ class CalculatePlayerCard
 
         $deltas = [];
 
-        foreach ($player->position->categories() as $category) {
+        foreach ($player->position->categories($player->school) as $category) {
             $key = $category->value;
             $deltas[$key] = isset($nu[$key], $vorige[$key])
                 ? self::afronden($nu[$key]) - self::afronden($vorige[$key])
@@ -126,7 +126,7 @@ class CalculatePlayerCard
 
         $subScores = [];
 
-        foreach ($player->position->categories() as $category) {
+        foreach ($player->position->categories($player->school) as $category) {
             $cijfers = $verzameld[$category->value] ?? [];
 
             if ($cijfers === []) {
@@ -176,6 +176,6 @@ class CalculatePlayerCard
             'label' => $category->label($player->school),
             'hint' => $category->hint($player->school),
             'rating' => self::afronden($ratings[$category->value] ?? null),
-        ], $player->position->categories());
+        ], $player->position->categories($player->school));
     }
 }

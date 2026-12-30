@@ -27,6 +27,8 @@ class BeveiligingGewijzigd extends Notification implements ShouldQueue
 
     public const TWEESTAPS_UIT = 'tweestaps_uit';
 
+    public const BETAALREKENING = 'betaalrekening';
+
     public function __construct(public User $account, public string $soort) {}
 
     /** @return list<string> */
@@ -42,6 +44,7 @@ class BeveiligingGewijzigd extends Notification implements ShouldQueue
             self::EMAIL => ['Je e-mailadres wordt gewijzigd', 'Voor je account is een ander e-mailadres opgegeven. Zodra dat bevestigd is, log je daarmee in.'],
             self::TWEESTAPS_AAN => ['Tweestapsverificatie staat aan', 'Bij het inloggen vragen we voortaan ook om een code uit de app op je telefoon.'],
             self::TWEESTAPS_UIT => ['Tweestapsverificatie staat uit', 'Bij het inloggen vragen we alleen nog om je wachtwoord.'],
+            self::BETAALREKENING => ['De betaalrekening van je school is gewijzigd', 'Op je school is een andere rekening ingesteld voor online betalingen, of de koppeling is weggehaald.'],
         };
 
         return $this->schoolMail($notifiable)

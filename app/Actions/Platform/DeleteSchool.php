@@ -3,6 +3,7 @@
 namespace App\Actions\Platform;
 
 use App\Models\Enrollment;
+use App\Models\MediaItem;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Report;
@@ -105,6 +106,9 @@ class DeleteSchool
         foreach (['schools', 'players', 'users', 'products'] as $map) {
             $schijf->deleteDirectory("{$map}/{$school->id}");
         }
+
+        // Beelden van klanten staan op de afgeschermde schijf.
+        Storage::disk(MediaItem::DISK)->deleteDirectory("media/{$school->id}");
 
         return $aantallen;
     }

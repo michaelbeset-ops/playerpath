@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Billing;
 use App\Actions\Payments\SyncPayment;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Models\School;
 use App\Support\Payments\PaymentGateway;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\Request;
@@ -58,12 +59,21 @@ class WebhookController extends Controller
             // zelf welke rekening het is. Wordt die alsnog betaald, dan moet
             // dat geld niet stil verdwijnen.
             if ($payment === null) {
-                $remote = $this->gateway->fetch($reference);
+                // De school in het adres zegt alleen op wélke rekening we
+                // moeten kijken. Een betaling op die rekening kan nooit een
+                // rekening van een andere school voldoen.
+                $school = School::find($request->integer('school'));
 
-                $payment = $remote->localId === null ? null : Payment::withoutSchoolScope()
-                    ->whereKey($remote->localId)
-                    ->where('school_id', $remote->schoolId)
-                    ->first();
+                $remote = $school === null
+                    ? $this->gateway->fetch($reference)
+                    : $this->tenancy->forSchool($school, fn () => $this->gateway->fetch($reference));
+
+                $payment = $remote->localId === null || ($school !== null && $remote->schoolId !== $school->id)
+                    ? null
+                    : Payment::withoutSchoolScope()
+                        ->whereKey($remote->localId)
+                        ->where('school_id', $remote->schoolId)
+                        ->first();
             }
 
             if ($payment === null) {

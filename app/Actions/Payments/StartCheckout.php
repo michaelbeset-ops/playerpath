@@ -43,7 +43,7 @@ class StartCheckout
             return $payment->checkout_url;
         }
 
-        $remote = $this->gateway->start($payment, $returnUrl, route('webhooks.mollie'), $customerReference);
+        $remote = $this->gateway->start($payment, $returnUrl, route('webhooks.mollie', ['school' => $payment->school_id]), $customerReference);
 
         $payment->forceFill([
             'external_reference' => $remote->reference,

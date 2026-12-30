@@ -33,6 +33,9 @@ class BlockAccountManagementWhileImpersonating
             'password.confirm.store',
             'sessions.destroy',
             'notifications.preferences.update',
+            // Waar het geld van de school heen gaat, bepaalt de school zelf.
+            'payment-account.update',
+            'payment-account.destroy',
         );
 
         if (($geheim || $wijziging) && $request->hasSession() && $request->session()->has(ImpersonationController::SESSIE)) {

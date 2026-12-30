@@ -4,6 +4,7 @@ use App\Http\Controllers\Billing\CheckoutController;
 use App\Http\Controllers\Billing\DemoCheckoutController;
 use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Billing\MyBillingController;
+use App\Http\Controllers\Billing\PaymentAccountController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Billing\ProductController;
 use App\Http\Controllers\Billing\PublicCheckoutController;
@@ -62,6 +63,10 @@ Route::middleware(['auth', 'verified', 'feature:betalingen'])->group(function ()
     // Voor ouder en speler: het eigen abonnement.
     // Facturen. De instellingen staan vóór {invoice}, anders leest de router dat als id.
     Route::get('facturen', [InvoiceController::class, 'index'])->name('invoices.index');
+    Route::get('instellingen/online-betalen', [PaymentAccountController::class, 'edit'])->name('payment-account.edit');
+    Route::put('instellingen/online-betalen', [PaymentAccountController::class, 'update'])->middleware('throttle:10,1')->name('payment-account.update');
+    Route::delete('instellingen/online-betalen', [PaymentAccountController::class, 'destroy'])->middleware('throttle:10,1')->name('payment-account.destroy');
+
     Route::get('facturen/instellingen', [InvoiceController::class, 'settings'])->name('invoices.settings');
     Route::post('facturen/instellingen', [InvoiceController::class, 'saveSettings'])->name('invoices.settings.save');
     Route::get('facturen/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->name('invoices.show');

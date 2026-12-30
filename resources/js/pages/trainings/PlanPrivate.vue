@@ -14,11 +14,12 @@ import { computed, ref, watch } from 'vue';
  */
 const props = defineProps<{
     products: { id: number; name: string; amount: string; is_free: boolean; location_id: number | null }[];
-    players: { id: number; name: string; guardian: string | null; is_regular: boolean }[];
+    players: { id: number; name: string; guardian: string | null; is_regular: boolean; trajectory: { id: number; name: string } | null }[];
     trainers: { id: number; name: string }[];
     locations: { id: number; name: string }[];
     positions: Record<string, string>;
     payAfter: boolean;
+    useTrajectories: boolean;
     preset: {
         player_id: number | null;
         product_id: number | null;
@@ -53,6 +54,9 @@ const form = useForm({
     starts_at: props.preset.starts_at ?? '16:00',
     ends_at: props.preset.ends_at ?? '17:00',
     weeks: 1,
+    trajectory: 'none' as 'none' | 'current' | 'new',
+    trajectory_name: '',
+    trajectory_goal: '',
     user_id: bestaat(props.trainers, props.preset.user_id) ?? (props.trainers.length === 1 ? props.trainers[0].id : null),
     location_id: bestaat(props.locations, props.preset.location_id ?? eerste?.location_id),
 });
@@ -73,6 +77,25 @@ const gevonden = computed(() => {
         .sort((a, b) => Number(b.is_regular) - Number(a.is_regular))
         .slice(0, 6);
 });
+
+// Het traject volgt je keuzes: loopt er een, dan hoort de training daar meestal
+// bij; plan je een reeks, dan is dat meestal een nieuw traject.
+const lopend = computed(() => gekozen.value?.trajectory ?? null);
+const naamAangeraakt = ref(false);
+watch(
+    [lopend, () => Number(form.weeks)],
+    ([traject, weken]) => {
+        if (!props.useTrajectories) return;
+        form.trajectory = traject ? 'current' : weken > 1 ? 'new' : 'none';
+        if (!naamAangeraakt.value) form.trajectory_name = weken > 1 ? `Traject van ${weken} weken` : 'Nieuw traject';
+    },
+    { immediate: true },
+);
+const trajectKeuzes = computed(() => [
+    ...(lopend.value ? [{ waarde: 'current' as const, label: 'Bij ' + lopend.value.name }] : []),
+    { waarde: 'new' as const, label: 'Nieuw traject' },
+    { waarde: 'none' as const, label: 'Losse training' },
+]);
 
 const naarNieuw = () => {
     nieuw.value = true;
@@ -291,6 +314,39 @@ const kaart = 'rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5';
                             Elke week op dezelfde dag en tijd. Elke training kun je daarna los verzetten of afzeggen.
                         </p>
                         <InputError :message="form.errors.weeks" />
+                    </div>
+                </section>
+
+                <section v-if="useTrajectories" :class="kaart">
+                    <h2 id="traject" class="font-medium">Hoort dit bij een traject?</h2>
+                    <div class="mt-3 flex flex-wrap gap-2" role="group" aria-labelledby="traject">
+                        <button
+                            v-for="k in trajectKeuzes"
+                            :key="k.waarde"
+                            type="button"
+                            :aria-pressed="form.trajectory === k.waarde"
+                            class="min-h-11 rounded-lg border px-3 text-left text-sm transition"
+                            :class="
+                                form.trajectory === k.waarde
+                                    ? 'border-primary bg-primary/10 font-medium text-primary'
+                                    : 'border-border hover:border-primary'
+                            "
+                            @click="form.trajectory = k.waarde"
+                        >
+                            {{ k.label }}
+                        </button>
+                    </div>
+                    <div v-if="form.trajectory === 'new'" class="mt-3 grid gap-3">
+                        <label class="text-sm font-medium">
+                            Naam
+                            <input v-model="form.trajectory_name" type="text" maxlength="80" :class="veld" @input="naamAangeraakt = true" />
+                            <InputError :message="form.errors.trajectory_name" />
+                        </label>
+                        <label class="text-sm font-medium">
+                            Waar werken jullie naartoe? <span class="font-normal text-muted-foreground">(mag leeg)</span>
+                            <input v-model="form.trajectory_goal" type="text" maxlength="1000" :class="veld" />
+                            <InputError :message="form.errors.trajectory_goal" />
+                        </label>
                     </div>
                 </section>
 

@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Enums\Role;
 use App\Models\User;
 use App\Notifications\BeveiligingGewijzigd;
 use App\Notifications\NieuwEmailadres;
@@ -98,6 +99,18 @@ class AccountSecurity
     {
         $this->mail($user, BeveiligingGewijzigd::TWEESTAPS_UIT);
         $this->logboek->account($user, 'account.2fa_off', "Tweestapsverificatie uitgezet voor {$user->name}");
+    }
+
+    /**
+     * Waar het geld van de school heen gaat. Alle eigenaren horen het, ook als
+     * een van hen het zelf deed: dit is wat een indringer als eerste zou doen.
+     */
+    public function paymentAccountChanged(User $door, string $wat): void
+    {
+        User::query()->where('school_id', $door->school_id)->role(Role::Eigenaar->value)->get()
+            ->each(fn (User $eigenaar) => $this->mail($eigenaar, BeveiligingGewijzigd::BETAALREKENING));
+
+        $this->logboek->account($door, 'school.payment_account', $wat);
     }
 
     private function mail(User $user, string $soort): void

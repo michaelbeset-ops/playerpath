@@ -22,7 +22,7 @@ class School extends Model
      *
      * @var list<string>
      */
-    protected $hidden = ['notes', 'contact_name', 'contact_email', 'contact_phone'];
+    protected $hidden = ['notes', 'contact_name', 'contact_email', 'contact_phone', 'payment_key'];
 
     protected $fillable = [
         'name',
@@ -55,6 +55,11 @@ class School extends Model
             // Niet in $fillable: de onboarding-stand gaat alleen via
             // OnboardingState, want daar staat wat de sleutels betekenen.
             'onboarding' => 'array',
+            // Ook niet in $fillable: alleen via ConnectPaymentAccount.
+            'payment_key' => 'encrypted',
+            'payment_live' => 'boolean',
+            'payment_connected_at' => 'datetime',
+            'uses_platform_payments' => 'boolean',
         ];
     }
 

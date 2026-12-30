@@ -39,12 +39,6 @@ class CollectDuePayments extends Command
 
     public function handle(Tenancy $tenancy, PaymentGateway $gateway, SyncPayment $sync, Mandates $mandates): int
     {
-        if (! $gateway->isConnected()) {
-            $this->warn('Er is geen betaalprovider aangesloten; er wordt niets geïncasseerd.');
-
-            return self::SUCCESS;
-        }
-
         $droog = (bool) $this->option('dry-run');
         $totaal = 0;
 
@@ -61,7 +55,14 @@ class CollectDuePayments extends Command
                     continue;
                 }
 
-                $tenancy->forSchool($school, function () use ($gateway, $sync, $mandates, $droog, &$totaal) {
+                $tenancy->forSchool($school, function () use ($school, $gateway, $sync, $mandates, $droog, &$totaal) {
+                    // Elke school heeft haar eigen betaalrekening.
+                    if (! $gateway->isConnected()) {
+                        $this->line("  {$school->name}: geen betaalprovider aangesloten");
+
+                        return;
+                    }
+
                     $betalingen = Payment::query()
                         ->outstanding()
                         ->whereDate('due_on', '<=', now())
@@ -104,7 +105,7 @@ class CollectDuePayments extends Command
                                 continue;
                             }
 
-                            $remote = $gateway->charge($betaling, $klant, route('webhooks.mollie'));
+                            $remote = $gateway->charge($betaling, $klant, route('webhooks.mollie', ['school' => $betaling->school_id]));
                             // Eerst het kenmerk vastleggen. Loopt het verwerken
                             // hierna mis, dan ziet de ronde van morgen dat er al
                             // een incasso loopt, en schrijft hij niet nog eens af.

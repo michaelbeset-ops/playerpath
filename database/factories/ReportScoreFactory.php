@@ -18,7 +18,7 @@ class ReportScoreFactory extends Factory
         return [
             'school_id' => School::factory(),
             'report_id' => Report::factory(),
-            'category' => fake()->randomElement(ReportCategory::cases()),
+            'category' => fake()->randomElement(array_filter(ReportCategory::cases(), fn (ReportCategory $c) => ! $c->isExtra())),
             'score' => fake()->numberBetween(4, 9),
         ];
     }

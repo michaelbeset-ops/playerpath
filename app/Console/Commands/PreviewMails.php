@@ -12,6 +12,7 @@ use App\Models\Enrollment;
 use App\Models\Goal;
 use App\Models\Group;
 use App\Models\Invitation;
+use App\Models\MatchAnalysis;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Player;
@@ -264,6 +265,9 @@ class PreviewMails extends Command
             'privetraining-reeks' => fn () => [new Notifications\PrivetrainingIngepland($w['training'], $w['speler'], $w['priveRekening'], [$w['training'], $w['training']]), $ouder],
             'privetraining-voorstel' => fn () => [new Notifications\TrainingVoorstel($w['voorstel']), $ouder],
             'privetraining-voorstel-beantwoord' => fn () => [new Notifications\VoorstelBeantwoord($w['voorstel']->forceFill(['proposal' => [...$w['voorstel']->proposal, 'status' => 'declined', 'reply' => 'Alleen op vrijdag']])), $eigenaar],
+            'wedstrijdanalyse-aangevraagd' => fn () => [new Notifications\WedstrijdanalyseAangevraagd($this->analyse($w['speler'])), $eigenaar],
+            'wedstrijdanalyse-klaar' => fn () => [new Notifications\WedstrijdanalyseKlaar($this->analyse($w['speler'])), $ouder],
+            'beelden-gedeeld' => fn () => [new Notifications\BeeldenGedeeld($w['speler']), $ouder],
             'betaalverzoek' => fn () => [new Notifications\Betaalverzoek($w['priveRekening']), $ouder],
             'inschrijving-geannuleerd-ouder' => fn () => [new Notifications\InschrijvingGeannuleerd($w['inschrijving'], false), $ouder],
             'inschrijving-geannuleerd-school' => fn () => [new Notifications\InschrijvingGeannuleerd($w['inschrijving'], true), $eigenaar],
@@ -336,5 +340,12 @@ class PreviewMails extends Command
         {$rijen}
         </ul></body></html>
         HTML;
+    }
+
+    protected function analyse(Player $speler): MatchAnalysis
+    {
+        return MatchAnalysis::firstOrCreate(['player_id' => $speler->id, 'opponent' => 'SV Voorbeeld'], [
+            'played_on' => now()->subDays(3), 'question' => 'Let op zijn uitkomen bij hoge ballen.', 'video_url' => 'https://voorbeeld.nl/wedstrijd',
+        ]);
     }
 }

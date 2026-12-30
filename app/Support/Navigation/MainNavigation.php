@@ -10,13 +10,17 @@ use App\Models\Enrollment;
 use App\Models\Group;
 use App\Models\Invoice;
 use App\Models\Location;
+use App\Models\MatchAnalysis;
+use App\Models\MediaItem;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Product;
 use App\Models\Report;
 use App\Models\Subscription;
 use App\Models\Training;
+use App\Models\Trajectory;
 use App\Models\User;
+use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Features\Features;
 use App\Support\Rating\RatingSettings;
 
@@ -100,6 +104,7 @@ class MainNavigation
                     // Eén item, geen Spelers en Ouders naast elkaar: de ouders
                     // staan uitklapbaar bij hun kind.
                     ['title' => 'Klanten', 'href' => '/clients', 'icon' => 'players', 'allowed' => $user->can('viewAny', Player::class)],
+                    ['title' => 'Trajecten', 'href' => '/trajecten', 'icon' => 'trajectories', 'allowed' => $user->isEigenaar() && $this->trajecten($user)],
                     ['title' => 'Groepen', 'href' => '/groups', 'icon' => 'groups', 'allowed' => $user->can('viewAny', Group::class)],
                     ['title' => 'Inschrijvingen', 'href' => '/enrollments', 'icon' => 'enrollments', 'allowed' => $user->can('viewAny', Enrollment::class), 'feature' => Feature::Inschrijvingen],
                 ],
@@ -107,6 +112,8 @@ class MainNavigation
             [
                 'title' => 'Ontwikkeling', 'icon' => 'reports', 'items' => [
                     ['title' => 'Rapporten', 'href' => '/reports', 'icon' => 'reports', 'allowed' => ! $inzet && $user->can('viewAny', Report::class), 'feature' => Feature::Ontwikkeling],
+                    // Voor het gezin pas als er iets te zien is.
+                    ['title' => 'Traject', 'href' => '/trajecten', 'icon' => 'trajectories', 'allowed' => ! $user->isEigenaar() && $this->heeftTraject($user)],
                     ['title' => 'Spelerskaart', 'href' => '/instellingen/spelerskaart', 'icon' => 'badges', 'allowed' => $user->isEigenaar(), 'feature' => Feature::Ontwikkeling],
                     ['title' => 'Mijlpalen', 'href' => '/mijlpalen', 'icon' => 'badges', 'allowed' => $user->isEigenaar(), 'feature' => Feature::Ontwikkeling],
                 ],
@@ -117,6 +124,7 @@ class MainNavigation
                     ['title' => 'Facturen', 'href' => '/facturen', 'icon' => 'invoices', 'allowed' => $user->can('viewAny', Invoice::class), 'feature' => Feature::Betalingen],
                     ['title' => 'Abonnementen', 'href' => '/subscriptions', 'icon' => 'subscriptions', 'allowed' => $user->can('viewAny', Subscription::class), 'feature' => Feature::Betalingen],
                     ['title' => 'Aanbod', 'href' => '/aanbod', 'icon' => 'products', 'allowed' => $user->can('viewAny', Product::class), 'feature' => Feature::Betalingen],
+                    ['title' => 'Online betalen', 'href' => '/instellingen/online-betalen', 'icon' => 'payments', 'allowed' => $user->isEigenaar(), 'feature' => Feature::Betalingen],
                     ['title' => 'Overzichten', 'href' => '/exports', 'icon' => 'exports', 'allowed' => $user->isEigenaar(), 'feature' => Feature::Exports],
                     // Alleen de ouder: die betaalt. Een kind met een eigen inlog
                     // ziet zijn kaart en zijn voortgang, geen rekeningen of shop.
@@ -224,6 +232,23 @@ class MainNavigation
         return $spelers === [] ? 0 : Payment::whereIn('player_id', $spelers)->outstanding()->requested()->count();
     }
 
+    /** Werkt deze school met trajecten? */
+    protected function trajecten(User $user): bool
+    {
+        return $user->school !== null && EnrollmentSettings::for($user->school)->privateLessons('trajectories');
+    }
+
+    protected function heeftTraject(User $user): bool
+    {
+        if (! $this->trajecten($user) || ($spelers = $user->visiblePlayerIds()) === []) {
+            return false;
+        }
+
+        return Trajectory::whereIn('player_id', $spelers)->exists()
+            || MediaItem::whereIn('player_id', $spelers)->ready()->exists()
+            || MatchAnalysis::whereIn('player_id', $spelers)->exists();
+    }
+
     protected function mag(array $item): bool
     {
         return ($item['allowed'] ?? false)
@@ -254,6 +279,9 @@ class MainNavigation
             ],
             [
                 'title' => 'Spelers', 'icon' => 'players', 'href' => '/clients', 'allowed' => $user->can('viewAny', Player::class), 'items' => [],
+            ],
+            [
+                'title' => 'Trajecten', 'icon' => 'trajectories', 'href' => '/trajecten', 'allowed' => $this->trajecten($user), 'items' => [],
             ],
             [
                 'title' => 'Rapporten', 'icon' => 'reports', 'href' => '/reports', 'allowed' => ! RatingSettings::for($user->school)->usesEffort() && $user->can('viewAny', Report::class), 'feature' => Feature::Ontwikkeling, 'items' => [],

@@ -45,6 +45,9 @@ Schedule::command('enrollments:lifecycle')->dailyAt('04:00')->withoutOverlapping
 // jaarwisseling gaat een deel omhoog en wordt hun oude kaart bewaard.
 Schedule::command('players:categories')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
 
+// Gedeelde foto's en video's waarvan de bewaartermijn om is.
+Schedule::command('media:prune')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
+
 // Seizoenen sluiten de dag na hun einddatum: kaart bewaren, punten opnieuw.
 Schedule::command('seasons:close')->dailyAt('02:30')->withoutOverlapping()->onOneServer();
 

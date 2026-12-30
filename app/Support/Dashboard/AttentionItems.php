@@ -4,6 +4,7 @@ namespace App\Support\Dashboard;
 
 use App\Enums\Feature;
 use App\Enums\PaymentStatus;
+use App\Models\MatchAnalysis;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Report;
@@ -11,6 +12,7 @@ use App\Models\Training;
 use App\Models\TrainingEnrollment;
 use App\Models\User;
 use App\Support\Availability\TrainerAvailability;
+use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Features\Features;
 use App\Support\Money\Money;
 use App\Support\Rating\RatingSettings;
@@ -93,7 +95,7 @@ class AttentionItems
 
         // Aanvragen voor trainingen die om goedkeuring vragen: de eigenaar
         // ziet ze allemaal, een trainer die van zijn eigen trainingen.
-        $items = [...$items, ...$this->aanvragen($user)];
+        $items = [...$items, ...$this->aanvragen($user), ...$this->analyses($user)];
 
         return $items;
     }
@@ -131,6 +133,38 @@ class AttentionItems
             'body' => ucfirst($training->starts_at->translatedFormat('l j F')).', '.$training->starts_at->format('H:i').' · goedkeuren of afwijzen.',
             'href' => '/trainings/'.$training->id,
             'action' => 'Bekijk de aanvraag',
+        ]];
+    }
+
+    /**
+     * Klanten die op een wedstrijdanalyse wachten.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function analyses(User $user): array
+    {
+        if (! EnrollmentSettings::for($user->school)->privateLessons('trajectories')) {
+            return [];
+        }
+
+        $open = MatchAnalysis::query()->open()->whereHas('player', fn ($q) => $q->visibleTo($user))->with('player')->oldest()->get();
+
+        if ($open->isEmpty()) {
+            return [];
+        }
+
+        $eerste = $open->first();
+
+        return [[
+            'key' => 'match_analyses',
+            'tone' => 'warning',
+            'icon' => 'trainings',
+            'title' => $open->count() === 1
+                ? "{$eerste->player->first_name} wacht op een wedstrijdanalyse"
+                : "{$open->count()} klanten wachten op een wedstrijdanalyse",
+            'body' => "Tegen {$eerste->opponent}, gespeeld op {$eerste->played_on->translatedFormat('j F')}.",
+            'href' => $open->count() === 1 ? "/players/{$eerste->player_id}/traject" : '/trajecten',
+            'action' => 'Bekijken',
         ]];
     }
 

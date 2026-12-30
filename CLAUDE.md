@@ -1627,6 +1627,7 @@ een trainer het hele ledenbestand ("alles zien, niets wijzigen"); de eigenaar
 wilde dat een trainer als personeel alleen zijn eigen groepen en spelers ziet,
 en dat is nu de regel. **Server-side**, niet alleen in het menu.
 
+Klanten die hij privé traint horen er ook bij.
 `Support\Trainers\TrainerScope` is de enige plek die zegt wat "zijn" is: de
 groepen van de trainingen waar hij aan gekoppeld is, en de spelers daarin. Er is
 bewust geen koppeling trainer↔groep — de planning weet al wie er stond, en een
@@ -2087,6 +2088,31 @@ dit voor mij in" zet ze in één keer goed voor een privétrainer.
 - **Vaste klant** (`players.is_regular`): mag verder vooruit kiezen dan een
   nieuwe. De grens geldt voor wat de klant zelf kiest, nooit voor de school.
 
+#### Trajecten, wedstrijdanalyses en beelden
+
+Een pagina per klant (`/players/{id}/traject`, `Support\Trajectories\ClientFile`)
+met het traject, de trainingen, de rapporten, de wedstrijdanalyses en de beelden.
+School en klant zien hetzelfde scherm; alleen de knoppen verschillen. Standaard
+uit (`private_lessons.trajectories`), en uit is een 404 (`RequireTrajectories`).
+
+- **Een traject telt trainingen, het bezit ze niet.** `trainings.trajectory_id`
+  is een verwijzing; een traject verwijderen laat trainingen, analyses en beelden
+  staan. "4 van 10" wordt geteld, niet opgeslagen, en afgezegd telt niet mee.
+- **Een traject ontstaat bij het inplannen** van een reeks, of los; dan gaan de
+  privétrainingen in die periode vanzelf mee (`StartTrajectory`).
+- **De klant vraagt een analyse aan, de school schrijft hem.** Bericht alleen de
+  eerste keer dat hij klaar is, niet bij een verbeterde tikfout.
+- **Beelden komen alleen binnen via `Support\Media\ClientMedia`** en staan op de
+  afgeschermde schijf. Bekijken gaat altijd langs `MediaItemPolicy`, en
+  het antwoord wordt nergens bewaard (`no-store`). Er bestaat geen los adres en geen deel-link.
+- **Een video komt in stukken binnen** met een controle op de plek, zodat een
+  dubbel verstuurd stuk er niet twee keer in komt. Wat het bestand is wordt
+  gemeten, niet geloofd. Foto's worden opnieuw opgeslagen, zonder locatie.
+- **Elk beeld heeft een einddatum** (3, 6 of 12 maanden, `media_months`);
+  `media:prune` ruimt elke nacht op. Bestanden gaan ook weg met de speler en de
+  school. De databasesleutel doet dat niet, dus een nieuwe plek met bestanden
+  hoort in `Player::booted` en `DeleteSchool`.
+
 #### Facturen
 
 `Support\Invoices\InvoiceBook` is de enige plek die facturen opmaakt. Standaard
@@ -2224,7 +2250,15 @@ en de incasso erna) zonder dat er een cent beweegt. Vier regels:
 
 ### Betalingen met Mollie (Fase 9)
 
-- De app praat alleen met `Support\Payments\PaymentGateway`. Zonder `MOLLIE_KEY`
+- **Elke school heeft haar eigen Mollie-rekening** (`/instellingen/online-betalen`,
+  sleutel versleuteld in `schools.payment_key`, nooit terug naar het scherm).
+  `SchoolGateway` kiest per school; gebruik `->for($school)` waar er geen actieve
+  school is. Koppelen vraagt een wachtwoord, mailt de eigenaren en kan niet
+  tijdens meekijken. De webhook krijgt `?school=` mee om te weten welke sleutel
+  hoort, en gelooft hem pas als de betaling bij die school hoort. De centrale
+  `MOLLIE_KEY` is er alleen nog voor scholen die er al mee werkten
+  (`uses_platform_payments`).
+- De app praat alleen met `Support\Payments\PaymentGateway`. Zonder sleutel
   in `.env` hangt daar `NotConnectedGateway` aan en start er nergens een
   betaling; een sleutel toevoegen zet de hele keten aan zonder schermwijziging.
 - **Geld gaat via centen naar `"12.50"`**, met `intdiv` en het restant, nooit
@@ -2773,12 +2807,13 @@ je het type al op het aanmaakformulier.
 - De wizard zegt bij een ingerichte school "dit hebben wij al ingevuld"
   (`prepared`); de eigenaar loopt hem wel zelf door.
 
-**Eigen namen voor rapportonderdelen** (`Support\Rating\CategoryNames`,
-`rating_settings['category_names']`): de zes plekken per positie liggen vast,
-alleen de naam is van de school, hooguit zestien tekens. `ReportCategory::label()`
-geeft hem vanzelf; geef de school mee waar er geen actieve is, zoals op de
-openbare kaart. Een andere naam verandert geen cijfers, dus het is een andere
-naam voor hetzelfde en geen nieuw onderdeel.
+**De school kiest waar ze op beoordeelt** (`Support\Rating\CategoryNames`): een
+eigen naam (hooguit zestien tekens), een onderdeel uitzetten, en per positie twee
+vrije plekken die pas meedoen als ze een naam hebben. Drie tot acht onderdelen.
+Vraag de lijst altijd met `ReportCategory::forPosition($positie, $school)` en geef
+de school mee waar er geen actieve is, zoals op de openbare kaart. Een andere naam
+verandert geen cijfers. Uitzetten wist niets: de cijfers blijven in de rapporten,
+tellen alleen niet mee, en de kaarten worden meteen opnieuw berekend.
 
 ### Logboek
 

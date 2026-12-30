@@ -287,6 +287,6 @@ class DirectDebitPrepTest extends TestCase
         $this->app->forgetInstance(PaymentGateway::class);
         $this->app->detectEnvironment(fn () => 'production');
 
-        $this->assertNotInstanceOf(DemoGateway::class, $this->app->make(PaymentGateway::class));
+        $this->assertNotInstanceOf(DemoGateway::class, $this->app->make(PaymentGateway::class)->for($this->school));
     }
 }

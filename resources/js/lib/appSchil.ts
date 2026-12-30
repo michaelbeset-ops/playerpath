@@ -126,7 +126,7 @@ export async function deelLinkInApp(url: string, opties: { titel?: string; tekst
  * Staat er een download bij, zet hem hier ook neer: anders gebeurt er in de
  * app niets als iemand erop tikt.
  */
-const DOWNLOADS = [/^\/exports\/[^/]+$/, /^\/players\/\d+\/gegevens$/, /^\/facturen\/\d+$/];
+const DOWNLOADS = [/^\/exports\/[^/]+$/, /^\/players\/\d+\/gegevens$/, /^\/facturen\/\d+$/, /^\/beelden\/\d+\/download$/];
 
 const bestandsnaamUit = (kop: string | null, terugval: string) => {
     const utf8 = kop?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];

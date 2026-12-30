@@ -4,6 +4,8 @@ namespace App\Support\Exports;
 
 use App\Models\Attendance;
 use App\Models\Goal;
+use App\Models\MatchAnalysis;
+use App\Models\MediaItem;
 use App\Models\Payment;
 use App\Models\Player;
 use App\Models\Report;
@@ -89,6 +91,12 @@ final class PlayerDataExport implements WorkbookExport
             new Sheet('Rapportcijfers', ['Datum', 'Categorie', 'Cijfer'], $this->cijfers()),
             new Sheet('Aanwezigheid', ['Datum', 'Groep', 'Locatie', 'Aanmelding', 'Aanwezigheid'], $this->aanwezigheid()),
             new Sheet('Doelen', ['Categorie', 'Start', 'Streef', 'Gesteld op', 'Einddatum', 'Status', 'Behaald op', 'Toelichting'], $this->doelen()),
+            new Sheet('Trajecten', ['Naam', 'Doel', 'Van', 'Tot'], $this->player->trajectories()->orderBy('starts_on')->get()
+                ->map(fn ($t) => [$t->name, $t->goal, $t->starts_on->format('d-m-Y'), $t->ends_on?->format('d-m-Y')])->all()),
+            new Sheet('Wedstrijdanalyses', ['Gespeeld op', 'Tegenstander', 'Vraag', 'Link', 'Analyse'], MatchAnalysis::where('player_id', $this->player->id)->orderBy('played_on')->get()
+                ->map(fn ($a) => [$a->played_on->format('d-m-Y'), $a->opponent, $a->question, $a->video_url, $a->analysis])->all()),
+            new Sheet('Beelden', ['Geplaatst op', 'Soort', 'Bijschrift', 'Bewaard tot'], $this->player->mediaItems()->ready()->orderBy('id')->get()
+                ->map(fn ($m) => [$m->created_at->format('d-m-Y'), $m->kind === MediaItem::VIDEO ? 'Video' : 'Foto', $m->caption, $m->expires_on->format('d-m-Y')])->all()),
             new Sheet('Abonnementen', ['Tarief', 'Bedrag (EUR)', 'Interval', 'Status', 'Start', 'Einde'], $this->abonnementen()),
             new Sheet('Betalingen', ['Omschrijving', 'Bedrag (EUR)', 'Status', 'Vervaldatum', 'Betaald op'], $this->betalingen()),
         ];

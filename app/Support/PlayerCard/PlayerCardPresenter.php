@@ -142,7 +142,7 @@ class PlayerCardPresenter
                         'hint' => $c->hint($player->school),
                         'rating' => CalculatePlayerCard::afronden($ratings[$c->value] ?? null),
                         'delta' => null,
-                    ], $player->position->categories()),
+                    ], $this->categorieenVanToen($player, $ratings)),
                     'report_count' => $kaart->report_count,
                     'level' => [
                         'key' => $level['key'],
@@ -269,5 +269,22 @@ class PlayerCardPresenter
             'track_label' => $beeld['track_label'],
             'due' => $beeld['due_on'] ?? null,
         ];
+    }
+
+    /**
+     * De onderdelen die op een bewaarde kaart stonden. Zette de school er later
+     * een uit, dan blijft een oude kaart zoals hij was.
+     *
+     * @param  array<string, float>  $ratings
+     * @return list<ReportCategory>
+     */
+    protected function categorieenVanToen(Player $player, array $ratings): array
+    {
+        $toen = array_values(array_filter(
+            ReportCategory::allForPosition($player->position),
+            fn (ReportCategory $c) => isset($ratings[$c->value]),
+        ));
+
+        return $toen !== [] ? $toen : $player->position->categories($player->school);
     }
 }

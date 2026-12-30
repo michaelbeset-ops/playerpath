@@ -222,7 +222,7 @@ class OnboardingTour
                 'url' => $training ? '/trainings/'.$training->id.'/rapporten' : '/reports',
                 'anchor' => 'quick-report',
                 'title' => 'Een rapport invullen',
-                'body' => 'Na een training geeft de trainer elke speler een cijfer op zes onderdelen, met een schuifje. De cijfers van de vorige keer staan al ingevuld; hij past alleen aan wat veranderde. Opslaan gaat meteen door naar de volgende speler.',
+                'body' => 'Na een training geeft de trainer elke speler een cijfer per onderdeel, met een schuifje. De cijfers van de vorige keer staan al ingevuld; hij past alleen aan wat veranderde. Opslaan gaat meteen door naar de volgende speler.',
                 'tip' => 'Probeer het: schuif een cijfer omhoog. Zolang je niet op Opslaan drukt, verandert er niets.',
             ];
 

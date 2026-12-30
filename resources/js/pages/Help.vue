@@ -164,7 +164,7 @@ const startRondleiding = () => router.post('/onboarding/rondleiding/opnieuw');
                 <section v-if="ontwikkeling" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
                     <p class="flex items-center gap-2 font-medium"><ClipboardList class="size-4 text-primary" /> 4. Rapport en spelerskaart</p>
                     <p class="mt-2 text-sm text-muted-foreground">
-                        Na de training vult de trainer per speler zes cijfers in, in een halve minuut. De kaart rekent met de laatste drie rapporten,
+                        Na de training vult de trainer per speler een paar cijfers in, in een halve minuut. De kaart rekent met de laatste drie rapporten,
                         zodat één mindere training de kaart niet verpest. Aanwezig zijn en rapporten leveren punten op; die brengen de kaart van brons
                         naar zilver, goud en special. Ouders krijgen bij elk rapport een bericht.
                     </p>
@@ -209,7 +209,7 @@ const startRondleiding = () => router.post('/onboarding/rondleiding/opnieuw');
                 <section v-if="ontwikkeling" class="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
                     <p class="flex items-center gap-2 font-medium"><Sparkles class="size-4 text-primary" /> Hoe de kaart groeit</p>
                     <p class="mt-2 text-sm text-muted-foreground">
-                        Na elke training vult de trainer een rapport in met zes cijfers. De kaart toont het gemiddelde van de laatste drie rapporten,
+                        Na elke training vult de trainer een rapport in met cijfers. De kaart toont het gemiddelde van de laatste drie rapporten,
                         dus groei zie je binnen een paar weken. Aanwezig zijn en rapporten leveren punten op; die brengen de kaart van brons naar
                         zilver, goud en special. Bij elk nieuw rapport krijg je een bericht.
                     </p>

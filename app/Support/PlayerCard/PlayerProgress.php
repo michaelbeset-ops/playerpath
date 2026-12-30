@@ -88,7 +88,7 @@ class PlayerProgress
                 'delta' => $delta,
                 'trend' => self::trend($delta),
             ];
-        }, $player->position->categories());
+        }, $player->position->categories($player->school));
 
         $overallSerie = array_map(fn (array $point) => $point['overall'], $points);
         $overallDelta = count($overallSerie) >= 2 ? end($overallSerie) - $overallSerie[0] : null;

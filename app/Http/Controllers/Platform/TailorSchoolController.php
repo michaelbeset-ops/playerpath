@@ -64,6 +64,7 @@ class TailorSchoolController extends Controller
                     'type' => $this->tailoring->type($bron)?->value,
                     'answers' => $this->tailoring->valuesToCopy($bron),
                     'category_names' => $bron->rating_settings['category_names'] ?? [],
+                    'category_off' => CategoryNames::off($bron),
                 ];
             }),
         ]);
@@ -81,15 +82,15 @@ class TailorSchoolController extends Controller
 
         $namen = $data['category_names'] ?? null;
 
-        if ($namen !== null && ($fouten = CategoryNames::duplicates($namen)) !== []) {
+        if ($namen !== null && ($fouten = CategoryNames::problems($namen, $data['category_off'] ?? CategoryNames::off($school))) !== []) {
             throw ValidationException::withMessages($fouten);
         }
 
         $type = SchoolType::tryFrom((string) ($data['type'] ?? ''));
         $gewijzigd = $this->tailoring->apply($school, $data['answers'] ?? [], $type);
 
-        if ($namen !== null && $this->namenGewijzigd($school, $namen)) {
-            $gewijzigd[] = 'Namen van rapportonderdelen aangepast';
+        if ($namen !== null && CategoryNames::save($school, $namen, $data['category_off'] ?? null)) {
+            $gewijzigd[] = 'Rapportonderdelen aangepast';
         }
 
         // Een opslag zonder wijziging logt niets.
@@ -105,14 +106,5 @@ class TailorSchoolController extends Controller
             1 => "{$school->name} is aangepast.",
             default => "{$school->name} is aangepast: ".count($gewijzigd).' wijzigingen.',
         });
-    }
-
-    /** @param array<string, string|null> $namen */
-    protected function namenGewijzigd(School $school, array $namen): bool
-    {
-        $voor = $school->rating_settings['category_names'] ?? [];
-        CategoryNames::save($school, $namen);
-
-        return $voor != ($school->rating_settings['category_names'] ?? []);
     }
 }

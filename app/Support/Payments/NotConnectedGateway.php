@@ -31,7 +31,7 @@ class NotConnectedGateway implements PaymentGateway
     {
         // De kop zegt al dat het niet is aangesloten; die zin hier herhalen
         // kostte op een telefoon twee regels zonder iets toe te voegen.
-        return 'Je kunt abonnementen en bedragen alvast inrichten. Zodra Mollie gekoppeld is, gaan betalingen automatisch lopen.';
+        return 'Ouders betalen nu contant of via een overboeking. Koppel je eigen Mollie-rekening, dan kunnen ze online betalen.';
     }
 
     public function start(Payment $payment, string $returnUrl, string $webhookUrl, ?string $customerReference = null): RemotePayment

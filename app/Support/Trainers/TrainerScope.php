@@ -17,7 +17,8 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Er is bewust geen koppeling trainer↔groep. Een trainer wordt aan
  * **trainingen** gekoppeld (dat gebeurt bij het inplannen), en "zijn groepen"
- * zijn de groepen van die trainingen. Dat is het eerlijkste antwoord: het volgt
+ * zijn de groepen van die trainingen. Een klant die hij privé traint hoort er
+ * net zo goed bij. Dat is het eerlijkste antwoord: het volgt
  * de planning, en een trainer die invalt bij een andere groep hoort er vanaf
  * dat moment bij zonder dat iemand een tweede koppeling moet onderhouden.
  *
@@ -95,8 +96,7 @@ class TrainerScope
             return null;
         }
 
-        return Player::query()
-            ->whereHas('groups', fn ($g) => $g->whereIn('groups.id', $groepen))
+        return $this->players(Player::query(), $user)
             ->pluck('id')
             ->all();
     }
@@ -114,7 +114,10 @@ class TrainerScope
             return $query;
         }
 
-        return $query->whereHas('groups', fn ($g) => $g->whereIn('groups.id', $groepen));
+        // Uit zijn groepen, of omdat hij zijn privétraining geeft.
+        return $query->where(fn ($q) => $q
+            ->whereHas('groups', fn ($g) => $g->whereIn('groups.id', $groepen))
+            ->orWhereHas('slots.training.trainers', fn ($t) => $t->whereKey($user->id)));
     }
 
     /** Begrens een groepenquery tot wat van deze gebruiker is. */
@@ -142,7 +145,8 @@ class TrainerScope
             return true;
         }
 
-        return $player->groups()->whereIn('groups.id', $groepen)->exists();
+        return $player->groups()->whereIn('groups.id', $groepen)->exists()
+            || $player->slots()->whereHas('training.trainers', fn ($t) => $t->whereKey($user->id))->exists();
     }
 
     /** Hoort deze groep bij deze trainer? */

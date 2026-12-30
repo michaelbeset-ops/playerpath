@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type SharedData } from '@/types';
-import { usePage } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { FlaskConical, Plug } from 'lucide-vue-next';
 import { computed } from 'vue';
 
@@ -16,6 +16,7 @@ defineProps<{
 }>();
 
 const demo = computed(() => usePage<SharedData>().props.paymentsDemo === true);
+const eigenaar = computed(() => usePage<SharedData>().props.auth.roles?.includes('eigenaar'));
 </script>
 
 <template>
@@ -40,6 +41,12 @@ const demo = computed(() => usePage<SharedData>().props.paymentsDemo === true);
         <div class="min-w-0">
             <p class="text-sm font-medium">{{ gateway.name }} is nog niet aangesloten</p>
             <p v-if="gateway.message" class="mt-0.5 text-xs leading-snug text-muted-foreground sm:mt-1 sm:text-sm">{{ gateway.message }}</p>
+            <Link
+                v-if="eigenaar"
+                href="/instellingen/online-betalen"
+                class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4"
+                >Mollie koppelen</Link
+            >
         </div>
     </div>
 </template>

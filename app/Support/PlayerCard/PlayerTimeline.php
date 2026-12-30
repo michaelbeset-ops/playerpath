@@ -258,7 +258,7 @@ class PlayerTimeline
 
         if ($ratings !== []) {
             $besteSleutel = array_search(max($ratings), $ratings, strict: true);
-            $beste = collect($player->position->categories())
+            $beste = collect($player->position->categories($player->school))
                 ->first(fn ($c) => $c->value === $besteSleutel)?->label();
         }
 

@@ -169,7 +169,7 @@ const niveaus = STANDAARD_NIVEAUS;
                 </section>
 
                 <section>
-                    <h3 class="font-semibold text-gold">De zes categorieën</h3>
+                    <h3 class="font-semibold text-gold">Waar je op beoordeeld wordt</h3>
                     <dl class="mt-1 space-y-1">
                         <div v-for="c in card.categories" :key="c.category" class="flex gap-2">
                             <dt class="w-28 shrink-0 font-medium">{{ c.label }}</dt>

@@ -102,6 +102,11 @@ class SchoolTailoring
                 'label' => 'En een vaste klant?', 'unit' => 'weken',
                 'min' => 1, 'max' => 26, 'nullable' => true, 'help' => 'Leeg is geen grens.',
             ],
+            [
+                'key' => 'trajectories', 'group' => 'Privétraining', 'kind' => 'bool', 'only' => $prive,
+                'label' => 'Trajecten',
+                'help' => 'Een pagina per klant met zijn trainingen, wedstrijdanalyses, foto\'s en video\'s.',
+            ],
 
             [
                 'key' => 'approval', 'group' => 'Inschrijven', 'kind' => 'choice',
@@ -189,6 +194,7 @@ class SchoolTailoring
             'private_payment' => $prive['pay_after'] ? 'after' : 'before',
             'private_guest' => (bool) $prive['guest_requests'],
             'private_phone' => (bool) $prive['show_phone'],
+            'trajectories' => (bool) $prive['trajectories'],
             'private_weeks_new' => $prive['weeks_new'] === null ? null : (int) $prive['weeks_new'],
             'private_weeks_regular' => $prive['weeks_regular'] === null ? null : (int) $prive['weeks_regular'],
             'approval' => $s->approvesManually() ? 'manual' : 'automatic',
@@ -407,7 +413,7 @@ class SchoolTailoring
             $uit['private_lessons']['pay_after'] = $a['private_payment'] === 'after';
         }
 
-        foreach (['private_guest' => 'guest_requests', 'private_phone' => 'show_phone'] as $van => $naar) {
+        foreach (['private_guest' => 'guest_requests', 'private_phone' => 'show_phone', 'trajectories' => 'trajectories'] as $van => $naar) {
             if (isset($a[$van])) {
                 $uit['private_lessons'][$naar] = (bool) $a[$van];
             }

@@ -277,7 +277,8 @@ export async function renderKaartStory(card: Kaart, opties: KaartAfbeeldingOptie
     // --- Zes categorieën, twee kolommen ---
     y += 70;
     const kolomB = (bw - 96 - 40) / 2;
-    const rijH = 118;
+    // Zeven of acht onderdelen: dezelfde ruimte, vier rijen in plaats van drie.
+    const rijH = !inzet && card.categories.length > 6 ? 90 : 118;
 
     if (inzet) {
         const e = card.effort ?? { points: card.level.xp, trainings: 0, standouts: 0, standout_label: null };

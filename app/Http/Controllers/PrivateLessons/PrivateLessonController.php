@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PrivateLessons;
 use App\Actions\Payments\PrivateLessonBilling;
 use App\Actions\PrivateLessons\CreateCustomer;
 use App\Actions\PrivateLessons\PlanPrivateLessons;
+use App\Actions\Trajectories\StartTrajectory;
 use App\Enums\PlayerPosition;
 use App\Enums\ProductType;
 use App\Enums\Role;
@@ -15,6 +16,7 @@ use App\Models\Product;
 use App\Models\Training;
 use App\Models\User;
 use App\Rules\TrainerOfSchool;
+use App\Support\Enrollment\EnrollmentSettings;
 use App\Support\Money\Money;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Trainings\AgendaCheck;
@@ -55,13 +57,15 @@ class PrivateLessonController extends Controller
                 'is_free' => $p->amount_cents === 0,
                 'location_id' => $p->location_id,
             ])->values(),
-            'players' => Player::query()->active()->with('guardians:id,name')->orderBy('first_name')->orderBy('last_name')->get()
+            'players' => Player::query()->active()->with(['guardians:id,name', 'trajectories' => fn ($q) => $q->active()->latest('starts_on')])->orderBy('first_name')->orderBy('last_name')->get()
                 ->map(fn (Player $p) => [
                     'id' => $p->id,
                     'name' => $p->full_name,
                     'guardian' => $p->guardians->first()?->name,
                     'is_regular' => $p->is_regular,
+                    'trajectory' => $p->trajectories->first()?->only(['id', 'name']),
                 ]),
+            'useTrajectories' => EnrollmentSettings::for($request->user()->school)->privateLessons('trajectories'),
             'trainers' => User::ofCurrentSchool()
                 ->role([Role::Trainer->value, Role::Eigenaar->value])
                 ->whereNull('deactivated_at')
@@ -85,7 +89,7 @@ class PrivateLessonController extends Controller
         ]);
     }
 
-    public function store(Request $request, CreateCustomer $klant, PlanPrivateLessons $inplannen, AgendaCheck $agenda): RedirectResponse
+    public function store(Request $request, CreateCustomer $klant, PlanPrivateLessons $inplannen, AgendaCheck $agenda, StartTrajectory $traject): RedirectResponse
     {
         $this->authorize('create', Product::class);
 
@@ -107,12 +111,17 @@ class PrivateLessonController extends Controller
             'ends_at' => ['required', 'date_format:H:i', 'after:starts_at'],
             'weeks' => ['required', 'integer', 'between:1,26'],
             'user_id' => ['nullable', 'integer', new TrainerOfSchool],
+            // Bij een traject zetten: geen, het lopende, of een nieuw.
+            'trajectory' => ['nullable', 'in:none,current,new'],
+            'trajectory_name' => ['required_if:trajectory,new', 'nullable', 'string', 'max:80'],
+            'trajectory_goal' => ['nullable', 'string', 'max:1000'],
             'location_id' => ['nullable', 'integer', Rule::exists('locations', 'id')->where('school_id', $schoolId)],
         ], [
             'player_id.exists' => 'Kies een klant uit de lijst.',
             'guardian_email.unique' => 'Dit e-mailadres is al van een klant of medewerker. Kies de klant uit de lijst, of gebruik een ander adres.',
             'product_id.in' => 'Kies een privétraining uit je aanbod.',
             'date.after_or_equal' => 'Kies een datum vanaf vandaag.',
+            'trajectory_name.required_if' => 'Geef het traject een naam.',
             'ends_at.after' => 'De eindtijd moet na de begintijd liggen.',
             'date_of_birth.before' => 'De geboortedatum moet in het verleden liggen.',
         ], [
@@ -121,6 +130,7 @@ class PrivateLessonController extends Controller
             'position' => 'De positie', 'product_id' => 'Het aanbod', 'date' => 'De datum',
             'starts_at' => 'De begintijd', 'ends_at' => 'De eindtijd', 'weeks' => 'Het aantal weken',
             'user_id' => 'De trainer', 'location_id' => 'De locatie',
+            'trajectory_name' => 'De naam van het traject', 'trajectory_goal' => 'Het doel',
         ]);
 
         $dag = CarbonImmutable::parse($validated['date']);
@@ -134,7 +144,7 @@ class PrivateLessonController extends Controller
             ->filter(fn (int $week) => $agenda->overlapping($start->addWeeks($week), $eind->addWeeks($week), $trainer?->id)->isNotEmpty())
             ->map(fn (int $week) => $start->addWeeks($week)->translatedFormat('j F'));
 
-        [$speler, $trainingen] = DB::transaction(function () use ($validated, $nieuw, $klant, $inplannen, $start, $eind, $weken, $trainer) {
+        [$speler, $trainingen] = DB::transaction(function () use ($validated, $nieuw, $klant, $inplannen, $start, $eind, $weken, $trainer, $request, $traject) {
             $speler = $nieuw
                 ? $klant->handle($validated['guardian_name'], $validated['guardian_email'], [
                     'first_name' => $validated['first_name'],
@@ -145,7 +155,7 @@ class PrivateLessonController extends Controller
                 ])
                 : Player::findOrFail($validated['player_id']);
 
-            return [$speler, $inplannen->handle(
+            $trainingen = $inplannen->handle(
                 $speler,
                 Product::findOrFail($validated['product_id']),
                 $start,
@@ -153,7 +163,11 @@ class PrivateLessonController extends Controller
                 $weken,
                 $trainer,
                 isset($validated['location_id']) ? Location::find($validated['location_id']) : null,
-            )];
+            );
+
+            $this->bijTraject($request, $traject, $speler, $trainingen, $validated);
+
+            return [$speler, $trainingen];
         });
 
         $melding = $trainingen->count() === 1
@@ -167,6 +181,31 @@ class PrivateLessonController extends Controller
         }
 
         return redirect()->route('trainings.show', $trainingen->first())->with('status', $melding);
+    }
+
+    /**
+     * @param  iterable<int, Training>  $trainingen
+     * @param  array<string, mixed>  $validated
+     */
+    protected function bijTraject(Request $request, StartTrajectory $traject, Player $speler, iterable $trainingen, array $validated): void
+    {
+        if (! EnrollmentSettings::for($request->user()->school)->privateLessons('trajectories')) {
+            return;
+        }
+
+        $wat = $validated['trajectory'] ?? 'none';
+
+        if ($wat === 'new') {
+            $data = collect($trainingen);
+            $traject->handle($speler, [
+                'name' => $validated['trajectory_name'],
+                'goal' => $validated['trajectory_goal'] ?? null,
+                'starts_on' => $data->min('starts_at')->toDateString(),
+                'ends_on' => $data->max('starts_at')->toDateString(),
+            ]);
+        } elseif ($wat === 'current' && ($lopend = $speler->trajectories()->active()->latest('starts_on')->first()) !== null) {
+            $traject->add($lopend, $trainingen);
+        }
     }
 
     /** Een vaste klant kijkt verder vooruit in de agenda; zie Instellingen privétraining. */
