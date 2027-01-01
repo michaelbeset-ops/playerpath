@@ -36,7 +36,7 @@
         "concurrently": "^9.0.1",
         "grid-layout-plus": "^1.1.1",
         "laravel-vite-plugin": "^1.0",
-        "lucide": "^0.468.0",
+        "lucide": "^1.96.0",
         "lucide-vue-next": "^0.468.0",
         "qrcode": "^1.5.4",
         "radix-vue": "^1.9.17",
